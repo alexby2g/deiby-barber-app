@@ -7,7 +7,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check business.js && node --check media.js && node --check public/app.js",
+    "check": "node --check server.js && node --check business.js && node --check media.js && node --check public/app.js && npm test",
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
