@@ -162,6 +162,7 @@ app.get('/api/loyalty',auth,allow('client'),async(req,res)=>{
 app.get('/api/admin/cash',auth,allow('admin'),async(req,res)=>{
  const {rows}=await pool.query('SELECT direction,sum(amount) AS total FROM cash_movements GROUP BY direction');res.json({currency:'BOB',totals:rows});
 });
+app.use('/alpha', express.static(require('node:path').join(__dirname,'public'), {setHeaders:res=>{res.setHeader('Cache-Control','no-store');res.setHeader('X-Robots-Tag','noindex, nofollow');}}));
 app.use((req,res)=>res.status(404).json({error:'Ruta no encontrada'}));
 app.use((e,req,res,next)=>{
  if(res.headersSent)return next(e);
