@@ -22,7 +22,7 @@ origins.add('capacitor://localhost');
 app.use(cors({origin:(origin,cb)=>cb(null,!origin || origins.has(origin)),methods:['GET','POST','PATCH'],allowedHeaders:['Content-Type','Authorization']}));
 app.use(express.json({limit:'24kb'}));
 app.use('/api',rateLimit({windowMs:60000,limit:120,standardHeaders:'draft-7',legacyHeaders:false}));
-app.use('/api/auth/login',rateLimit({windowMs:15*60000,limit:10,standardHeaders:'draft-7',legacyHeaders:false}));
+app.use(['/api/auth/login','/api/auth/register-client'],rateLimit({windowMs:15*60000,limit:10,standardHeaders:'draft-7',legacyHeaders:false}));
 app.use('/api', (req,res,next)=>{res.set('Cache-Control','no-store');next();});
 const fail=(status,message)=>Object.assign(new Error(message),{status});
 const emailOf=x=>typeof x==='string'?x.trim().toLowerCase():'';
@@ -75,7 +75,7 @@ async function bootstrap(){
   console.log('Initial administrator created; remove bootstrap environment variables');
  });
 }
-app.get('/',(req,res)=>res.json({service:'deiby-barber-api',version:'1.10.0-alpha.1',environment:'development'}));
+app.get('/',(req,res)=>res.json({service:'deiby-barber-api',version:'1.11.0-alpha.1',environment:'development'}));
 app.get('/health',async(req,res)=>{
  try{
   const {rowCount}=await pool.query("SELECT 1 FROM schema_migrations WHERE version='002_auth'");
@@ -179,6 +179,7 @@ const pushSender=require('./push').register(app,{pool,auth,allow,fail});
 require('./push-scheduler').register(app,{pool,sender:pushSender,fail});
 require('./experience').register(app,{pool,tx,auth,allow,fail,uuid});
 require('./booking-requests').register(app,{pool,tx,auth,allow,fail,uuid});
+require('./onboarding').register(app,{pool,tx,auth,allow,fail,uuid,nameOK,emailOK,emailOf,validPassword,hashPassword,addAccount});
 app.use('/alpha', express.static(require('node:path').join(__dirname,'public'), {setHeaders:res=>{res.setHeader('Cache-Control','no-store');res.setHeader('X-Robots-Tag','noindex, nofollow');}}));
 app.use((req,res)=>res.status(404).json({error:'Ruta no encontrada'}));
 app.use((e,req,res,next)=>{
@@ -190,7 +191,7 @@ app.use((e,req,res,next)=>{
  res.status(status).json({error:status===500?'Error interno':e.message});
 });
 async function start(){
- await pool.query("SELECT 1 FROM schema_migrations WHERE version='012_booking_requests'").then(r=>{if(!r.rowCount)throw new Error('Required migration missing');});
+ await pool.query("SELECT 1 FROM schema_migrations WHERE version='013_client_onboarding'").then(r=>{if(!r.rowCount)throw new Error('Required migration missing');});
  await bootstrap();
  const server=app.listen(Number(env.PORT)||10000,'0.0.0.0',()=>{console.log('Deiby API ready');void pushSender.probe().then(status=>console.log('FCM authentication:',status));void mediaService.probe().then(r=>console.log('R2 connectivity:',r.status)).catch(()=>console.warn('R2 connectivity: unavailable'));});
  process.once('SIGTERM',()=>server.close(()=>pool.end().then(()=>process.exit(0))));
