@@ -5,7 +5,7 @@ const load=f=>readFile(new URL('../'+f,import.meta.url),'utf8');
 test('mobile packages the complete existing authenticated UI locally',async()=>{
  const [markup,js]=await Promise.all([load('src/generated/markup.html'),load('src/generated/legacy-app.js')]);
  for(const id of ['loginForm','dashboard','workspace','nav','logout','notice'])assert.ok(markup.includes('id="'+id+'"'));
- assert.ok(!/<script\b/i.test(markup));assert.ok(markup.includes('2.2 MOBILE ALPHA'));
+ assert.ok(!/<script\b/i.test(markup));assert.ok(markup.includes('2.3 MOBILE ALPHA'));
  for(const name of ['agenda','book','club','store','gaming','media','settings','analytics','calendar','connect','pay'])assert.match(js,new RegExp('async function '+name+'\\('));
  assert.ok(!/\bfetch\(/.test(js));assert.ok(js.includes('await saveReport(blob,'));
 });
