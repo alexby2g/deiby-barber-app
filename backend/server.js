@@ -72,7 +72,7 @@ async function bootstrap(){
   console.log('Initial administrator created; remove bootstrap environment variables');
  });
 }
-app.get('/',(req,res)=>res.json({service:'deiby-barber-api',version:'1.4.0-alpha.1',environment:'development'}));
+app.get('/',(req,res)=>res.json({service:'deiby-barber-api',version:'1.5.0-alpha.1',environment:'development'}));
 app.get('/health',async(req,res)=>{
  try{
   const {rowCount}=await pool.query("SELECT 1 FROM schema_migrations WHERE version='002_auth'");
@@ -166,6 +166,7 @@ require('./business')(app,{pool,tx,auth,allow,fail,uuid,nameOK});
 const mediaService=require('./media').register(app,{pool,auth,allow,fail,uuid,express});
 require('./settings').register(app,{pool,tx,auth,allow,fail,uuid});
 require('./club').register(app,{pool,tx,auth,allow,fail,uuid});
+require('./analytics').register(app,{pool,auth,allow,fail});
 app.use('/alpha', express.static(require('node:path').join(__dirname,'public'), {setHeaders:res=>{res.setHeader('Cache-Control','no-store');res.setHeader('X-Robots-Tag','noindex, nofollow');}}));
 app.use((req,res)=>res.status(404).json({error:'Ruta no encontrada'}));
 app.use((e,req,res,next)=>{
