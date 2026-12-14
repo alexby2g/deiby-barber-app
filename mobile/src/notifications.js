@@ -2,6 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { App } from '@capacitor/app';
+import { Preferences } from '@capacitor/preferences';
 import { apiFetch } from './bridge.js';
 const android=Capacitor.isNativePlatform()&&Capacitor.getPlatform()==='android';
 const channelId='db-appointments';
@@ -26,6 +27,7 @@ async function cancelLocal(){
 }
 async function syncInternal(s,g){
  if(!android||!enabled||!s||s.user.role!=='client'||g!==generation)return;
+ const permission=await LocalNotifications.checkPermissions();if(permission.display!=='granted')return;
  const rows=await call(s,'reminders');
  if(g!==generation)return;
  const notifications=reminderPlan(rows);
@@ -53,20 +55,27 @@ export async function enableNotifications(){
  if(permission.receive!=='granted')throw Error('Activa las notificaciones en los ajustes de Android');
  let local=await LocalNotifications.checkPermissions();if(local.display!=='granted')local=await LocalNotifications.requestPermissions();
  enabled=true;
+ await Preferences.set({key:'db_notifications_profile',value:session.user.id});
  await PushNotifications.register();
  if(local.display==='granted')await syncReminders();
  return local.display==='granted'?'Permisos concedidos. Registro Firebase iniciado; alarmas sincronizadas.':'Push solicitado; faltan permisos para alarmas locales.';
 }
 export function setNotificationSession(token,user){
  if(!android)return;generation++;session={token,user};enabled=false;registeredToken=null;
- // A fresh login requires explicit activation; remove alarms from a previous account.
- void queue(()=>cancelLocal()).catch(()=>{});
+ const g=generation,s=session;
+ void (async()=>{const pref=await Preferences.get({key:'db_notifications_profile'});if(g!==generation)return;
+ if(pref.value!==user.id){await queue(()=>cancelLocal());return;}
+ await init();const perm=await PushNotifications.checkPermissions();if(g!==generation)return;
+ if(perm.receive!=='granted'){await queue(()=>cancelLocal());return;}
+ enabled=true;await PushNotifications.register();await syncReminders();
+ })().catch(()=>message('No se pudieron recuperar los avisos; actívalos desde Notificaciones.'));
 }
 export async function disableNotifications(){
  if(!android)return;
  const s=session,t=registeredToken;enabled=false;generation++;
  if(s&&t)await call(s,'disable','POST',{token:t}).catch(()=>{});
  registeredToken=null;
+ await Preferences.remove({key:'db_notifications_profile'});
  await queue(async()=>{await cancelLocal();await PushNotifications.unregister().catch(()=>{});});
 }
 export function clearNotificationSession(){if(!android)return;void disableNotifications().catch(()=>{});session=null;}
