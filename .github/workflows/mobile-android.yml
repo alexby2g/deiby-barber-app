@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'mobile/**'
+      - 'assets/logo.jpg'
       - 'backend/public/**'
       - '.github/workflows/mobile-android.yml'
 permissions:
@@ -38,6 +39,10 @@ jobs:
         run: |
           npx cap add android
           npx cap sync android
+      - name: Apply original Deiby launcher icon
+        run: |
+          python3 -m pip install --disable-pip-version-check Pillow==11.3.0
+          python3 scripts/android-brand.py
       - name: Compile internal debug APK
         run: |
           cd android
@@ -46,7 +51,7 @@ jobs:
       - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
-          name: deiby-barber-mobile-alpha-android
+          name: deiby-barber-mobile-2.1-alpha-android
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
