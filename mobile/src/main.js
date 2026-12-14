@@ -10,7 +10,7 @@ const App={setup(){
  async function check(){connection.value='checking';try{const r=await apiFetch('/health',{signal:AbortSignal.timeout(65000)});const x=await r.json();connection.value=r.ok&&x.status==='ok'&&x.database==='connected'?'ready':'unavailable';}catch{connection.value='unavailable';}}
  onMounted(async()=>{installExternalLinks();void cleanupReports();try{await import('./generated/legacy-app.js');}catch{bootError.value='No se pudo iniciar la interfaz. Cierra y vuelve a abrir la aplicación.';}void check();window.addEventListener('online',check);window.addEventListener('offline',()=>{connection.value='unavailable';});});
  return ()=>h('div',{class:'mobile-root'},[
- h('div',{class:'mobile-status'},[h('span',{class:'mobile-edition'},native?'DB MOBILE · 2.3 ALPHA':'DB MOBILE · WEB PREVIEW'),h('span',{class:'mobile-connection '+connection.value},connection.value==='ready'?'Conectado':connection.value==='checking'?'Conectando…':'Sin conexión')]),
+ h('div',{class:'mobile-status'},[h('span',{class:'mobile-edition'},native?'DB MOBILE · 2.4 ALPHA':'DB MOBILE · WEB PREVIEW'),h('span',{class:'mobile-connection '+connection.value},connection.value==='ready'?'Conectado':connection.value==='checking'?'Conectando…':'Sin conexión')]),
  connection.value!=='ready'?h(QBanner,{dense:true,class:'mobile-banner'}, {default:()=>connection.value==='checking'?[h(QSpinner,{size:'18px'}),' Verificando el servidor…']:'No se pudo conectar. Comprueba internet o vuelve a intentar.',action:()=>h(QBtn,{flat:true,noCaps:true,label:'Reintentar',disable:connection.value==='checking',onClick:check})}):null,
  bootError.value?h(QBanner,{class:'mobile-banner'},()=>bootError.value):null,
  h('div',{class:'legacy-host',innerHTML:markup})
