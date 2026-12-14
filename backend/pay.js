@@ -23,9 +23,10 @@ function register(app,{pool,tx,auth,allow,fail,uuid,express}){
   await pool.query("INSERT INTO pay_qr(recipient,image,mime,active,updated_by) VALUES($1,$2,$3,false,$4) ON CONFLICT(singleton) DO UPDATE SET recipient=EXCLUDED.recipient,image=EXCLUDED.image,mime=EXCLUDED.mime,active=false,updated_by=EXCLUDED.updated_by,updated_at=now()",[recipient.trim(),req.body,type,req.user.id]);res.status(201).json({ok:true,active:false});
  });
  app.patch('/api/admin/pay/qr',...admin,async(req,res)=>{
-  const {active,confirmedOwner}=req.body||{};
+  const {active,confirmedOwner,recipient}=req.body||{};
   if(typeof active!=='boolean'||(active&&confirmedOwner!==true))throw fail(400,'Confirma titular y vigencia del QR antes de habilitarlo');
-  const q=await pool.query('UPDATE pay_qr SET active=$1,updated_by=$2 WHERE singleton',[active,req.user.id]);if(!q.rowCount)throw fail(404,'Primero carga un QR');res.json({ok:true});
+  if(recipient!==undefined&&(typeof recipient!=='string'||recipient.trim().length<2||recipient.trim().length>120))throw fail(400,'Titular inválido');
+  const q=await pool.query("UPDATE pay_qr SET active=$1,updated_by=$2,recipient=coalesce($3,recipient) WHERE singleton AND (NOT $1 OR coalesce($3,recipient)<>'Titular pendiente de confirmar')",[active,req.user.id,recipient?.trim()||null]);if(!q.rowCount)throw fail(409,'Carga un QR y confirma el nombre real del titular');res.json({ok:true});
  });
  app.post('/api/pay/receipts',...client,reserve,raw,async(req,res)=>{
   const {appointmentId,reference,type}=req.query;
