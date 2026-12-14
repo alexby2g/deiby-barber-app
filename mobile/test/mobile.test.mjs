@@ -5,7 +5,7 @@ const load=f=>readFile(new URL('../'+f,import.meta.url),'utf8');
 test('mobile packages the complete existing authenticated UI locally',async()=>{
  const [markup,js]=await Promise.all([load('src/generated/markup.html'),load('src/generated/legacy-app.js')]);
  for(const id of ['loginForm','dashboard','workspace','nav','logout','notice'])assert.ok(markup.includes('id="'+id+'"'));
- assert.ok(!/<script\b/i.test(markup));assert.ok(markup.includes('2.3 MOBILE ALPHA'));
+ assert.ok(!/<script\b/i.test(markup));assert.ok(markup.includes('2.4 MOBILE ALPHA'));
  for(const name of ['agenda','book','club','store','gaming','media','settings','analytics','calendar','connect','pay'])assert.match(js,new RegExp('async function '+name+'\\('));
  assert.ok(!/\bfetch\(/.test(js));assert.ok(js.includes('await saveReport(blob,'));
 });
@@ -20,3 +20,5 @@ test('the bridge sends requests only to fixed HTTPS API and keeps auth out of st
 });
 
 test('Firebase configuration matches the Android package',async()=>{const f=JSON.parse(await load('firebase/google-services.json'));const c=JSON.parse(await load('capacitor.config.json'));assert.equal(f.project_info.project_id,'deiby-barber');assert.ok(f.client.some(x=>x.client_info.android_client_info.package_name===c.appId));const js=await load('src/generated/legacy-app.js');assert.ok(js.includes('setNotificationSession(token,user)'));assert.ok(js.includes('enableNotifications()'));});
+
+test('client loyalty card uses lifetime visits and actual rewards',async()=>{const s=await load('src/generated/legacy-app.js');assert.ok(s.includes('function loyaltyCard(x)'));assert.ok(s.includes('wrap.append(quick,loyaltyCard(c))'));assert.ok(s.includes('visits>=20'));assert.ok(s.includes('Number(r.points_cost)<=points'));});
