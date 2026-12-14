@@ -45,11 +45,18 @@ def generate():
     # Set Android version metadata for this alpha build, keeping application ID.
     gradle = ANDROID / "build.gradle"
     content = gradle.read_text(encoding="utf-8")
-    content, n1 = re.subn(r'(?m)^(\s*versionCode\s+)\d+', r'\g<1>24', content)
-    content, n2 = re.subn(r'(?m)^(\s*versionName\s+)"[^"]+"', r'\g<1>"2.4.0-alpha.1"', content)
+    content, n1 = re.subn(r'(?m)^(\s*versionCode\s+)\d+', r'\g<1>25', content)
+    content, n2 = re.subn(r'(?m)^(\s*versionName\s+)"[^"]+"', r'\g<1>"2.5.0-alpha.1"', content)
     if (n1,n2) != (1,1):
         raise ValueError("Unexpected Android version metadata")
     gradle.write_text(content, encoding="utf-8")
+    # Request notification permission at runtime; exact alarms remain optional.
+    manifest = ANDROID / "src" / "main" / "AndroidManifest.xml"
+    xml_text = manifest.read_text(encoding="utf-8")
+    for permission in ("android.permission.POST_NOTIFICATIONS", "android.permission.SCHEDULE_EXACT_ALARM"):
+        if permission not in xml_text:
+            xml_text = xml_text.replace("</manifest>", '    <uses-permission android:name="' + permission + '"/>\n</manifest>')
+    manifest.write_text(xml_text, encoding="utf-8")
     print("Original DB launcher icon generated for five densities and adaptive launchers.")
 
 if __name__ == "__main__":
