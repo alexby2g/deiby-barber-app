@@ -16,6 +16,8 @@ function register(app,{pool,auth,allow,fail,uuid,express,env=process.env,s3Facto
  const configured=()=>Boolean(/^[a-f0-9]{32}$/i.test(env.R2_ACCOUNT_ID||'')&&env.R2_ACCESS_KEY_ID&&env.R2_SECRET_ACCESS_KEY&&/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(env.R2_BUCKET||''));
  let sdk,s3,inflight=0;
  function storage(){if(!configured())throw fail(503,'Almacenamiento R2 pendiente de configuración');if(!s3){sdk=require('@aws-sdk/client-s3');s3=s3Factory?s3Factory():new sdk.S3Client({region:'auto',endpoint:'https://'+env.R2_ACCOUNT_ID+'.r2.cloudflarestorage.com',credentials:{accessKeyId:env.R2_ACCESS_KEY_ID,secretAccessKey:env.R2_SECRET_ACCESS_KEY},forcePathStyle:true,requestChecksumCalculation:'WHEN_REQUIRED',responseChecksumValidation:'WHEN_REQUIRED',maxAttempts:2});}return s3;}
+ async function probe(){if(!configured())return {status:'not_configured'};try{await storage().send(new sdk.ListObjectsV2Command({Bucket:env.R2_BUCKET,MaxKeys:1,Prefix:'deiby/media/'}),{abortSignal:AbortSignal.timeout(12000)});return {status:'connected'};}catch(e){console.warn('R2 read check failed:',e.name||'Error');return {status:'unavailable'};}}
+ app.get('/api/admin/media/status',...admin,async(req,res)=>res.json(await probe()));
  function reserve(req,res,next){if(inflight>=2)return next(fail(429,'Hay cargas en curso. Intenta nuevamente.'));inflight++;let done=false;const release=()=>{if(!done){done=true;inflight--;}};res.once('finish',release);res.once('close',release);next();}
  app.get('/api/media',...signed,async(req,res)=>{
   const {rows}=await pool.query("SELECT id,title,mime_type,byte_size,active,created_at FROM media_assets "+(req.user.role==='admin'?'':'WHERE active')+" ORDER BY created_at DESC LIMIT 100");
@@ -44,5 +46,6 @@ function register(app,{pool,auth,allow,fail,uuid,express,env=process.env,s3Facto
   if(!uuid(req.params.id)||typeof active!=='boolean'||typeof title!=='string'||!title.trim()||title.trim().length>120)throw fail(400,'Datos inválidos');
   const {rowCount}=await pool.query('UPDATE media_assets SET active=$2,title=$3 WHERE id=$1',[req.params.id,active,title.trim()]);if(!rowCount)throw fail(404,'Archivo inexistente');res.json({ok:true});
  });
+ return {probe};
 }
 module.exports={register,signature,LIMIT};
