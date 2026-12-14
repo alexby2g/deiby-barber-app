@@ -6,6 +6,7 @@ const settings=require('../settings');
 const club=require('../club');
 const analytics=require('../analytics');
 const calendar=require('../calendar');
+const connect=require('../connect');
 const {register,signature,LIMIT}=require('../media');
 function harness(){
  const routes=new Map();const app={};for(const m of ['get','post','patch'])app[m]=(p,...h)=>routes.set(m+' '+p,h);
@@ -15,10 +16,10 @@ function harness(){
  const uuid=x=>typeof x==='string'&&/^[0-9a-f-]{36}$/i.test(x);
  const pool={query:async()=>({rows:[],rowCount:0})};
  const opts={pool,tx:fn=>fn(pool),auth,allow,fail,uuid,nameOK:x=>typeof x==='string'&&x.length>1,express:{raw:()=> (req,res,next)=>next()},env:{}};
- business(app,opts);register(app,opts);settings.register(app,opts);club.register(app,opts);analytics.register(app,opts);calendar.register(app,opts);return routes;
+ business(app,opts);register(app,opts);settings.register(app,opts);club.register(app,opts);analytics.register(app,opts);calendar.register(app,opts);connect.register(app,opts);return routes;
 }
 async function request(routes,key,req){const res={status(n){this.code=n;return this},json(d){this.data=d;return this}};const h=routes.get(key);assert.ok(h);let i=0;async function next(e){if(e)throw e;const fn=h[i++];if(fn)return fn(req,res,next);}await next();return res;}
-test('all business and media routes require authentication',async()=>{const r=harness();assert.equal(r.size,44);for(const k of r.keys())await assert.rejects(request(r,k,{}),{status:401});});
+test('all business and media routes require authentication',async()=>{const r=harness();assert.equal(r.size,51);for(const k of r.keys())await assert.rejects(request(r,k,{}),{status:401});});
 test('client cannot use administrative finance, accounts or media uploads',async()=>{const r=harness();for(const k of ['get /api/admin/accounts','post /api/admin/cash/expenses','post /api/admin/media','patch /api/admin/media/:id','patch /api/orders/:id/status'])await assert.rejects(request(r,k,{user:{role:'client'}}),{status:403});});
 test('barber cannot access client purchasing or admin inventory',async()=>{const r=harness();for(const k of ['post /api/orders','post /api/admin/products','get /api/admin/cash/movements'])await assert.rejects(request(r,k,{user:{role:'barber'}}),{status:403});});
 test('availability rejects invalid ids',async()=>{await assert.rejects(request(harness(),'get /api/availability',{user:{role:'client'},query:{barberId:'bad',serviceId:'bad',date:'2026-12-31'}}),{status:400});});
@@ -75,3 +76,7 @@ test('calendar scopes client rows and hides private block reasons',async()=>{
  assert.equal(calls.length,1);assert.ok(calls[0].sql.includes('a.client_id=$3'));assert.equal(calls[0].args[2],id);assert.equal(x.data.blocks.length,0);
  await assert.rejects(request(routes,'get /api/calendar',{user:{role:'barber',barber_id:id},query:{...q,barberId:barber}}),{status:403});
 });
+
+test('Connect restricts campaigns to administrators and preferences to clients',async()=>{const r=harness();for(const role of ['client','barber'])for(const k of ['get /api/admin/connect/campaigns','post /api/admin/connect/campaigns','patch /api/admin/connect/campaigns/:id/archive'])await assert.rejects(request(r,k,{user:{role}}),{status:403});await assert.rejects(request(r,'patch /api/connect/preferences',{user:{role:'barber'}}),{status:403});});
+test('Connect validates campaigns and explicit consent',async()=>{const r=harness();const d={title:'Oferta DB',body:'Consulta los beneficios',kind:'promotion',audience:'clients',days:7};assert.equal(connect.campaignInput(d).days,7);assert.equal(connect.campaignInput({...d,days:31}),null);assert.equal(connect.campaignInput({...d,audience:'everyone'}),null);await assert.rejects(request(r,'patch /api/connect/preferences',{user:{role:'client'},body:{marketingOptIn:'true'}}),{status:400});});
+test('Connect read receipts are scoped to authenticated profile',async()=>{const routes=new Map(),app={};for(const m of ['get','post','patch'])app[m]=(p,...h)=>routes.set(m+' '+p,h);const calls=[],id='11111111-1111-4111-8111-111111111111';const pool={query:async(sql,args)=>{calls.push({sql,args});return {rows:[],rowCount:0};}};connect.register(app,{pool,auth:(q,s,n)=>n(),allow:()=> (q,s,n)=>n(),fail:(status,msg)=>Object.assign(new Error(msg),{status}),uuid:x=>typeof x==='string'&&x.length===36});await request(routes,'patch /api/connect/read',{user:{id,role:'client'},body:{key:'event:other',profileId:'other'}});assert.equal(calls[0].args[0],id);assert.ok(calls[0].sql.includes('WHERE key=$2'));assert.ok(calls[0].sql.includes('JOIN me ON me.id=e.recipient_id'));});
