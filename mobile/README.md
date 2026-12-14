@@ -11,6 +11,7 @@ npm install
 npm test
 npm run build
 npx cap add android
+# Copy mobile/firebase/google-services.json to mobile/android/app/google-services.json
 npx cap sync android
 npx cap open android
 ```
@@ -21,3 +22,6 @@ Requires macOS and compatible Xcode. From mobile, npm run build, npx cap add ios
 
 ## Tests and limitations
 npm test validates the generated compatibility assets; npm run build validates bundling. Android physical-device QA must cover three roles, uploads, QR display, report share, offline/reconnect, and permission checks. Native default launcher icon and splash remain until branding assets are prepared. The status strip is Quasar; legacy screen markup is shared. Native downloads open the OS share sheet from app cache. Reports are private to the app cache until a user chooses to share. The next app startup cleans previously generated reports. Existing web and public Vercel demo are independent. No new paid services or store publication. Do not use real client data during alpha testing.
+
+## Android 2.2: notifications
+Firebase Android client configuration is in firebase/google-services.json; CI copies it into android/app before cap sync. Open the APK, sign in, enter Notificaciones / DB Connect, and activate Android notifications and alarms. Confirmed client appointments schedule local notifications 24h, 2h and 30min in advance where those times are still in the future. Android can delay delivery due to battery settings and exact alarm restrictions. Reminders are refreshed on foreground and manually; remote cancellation/reprogramming while closed is not yet implemented. Explicit logout clears local alarms and disables device registration. Device association is stored in Neon. Server-side FCM dispatch, independent scheduler and server service account are still pending; google-services.json does not authorize FCM sending. No service-account keys in GitHub. iOS notification integration is not included.
