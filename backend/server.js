@@ -72,7 +72,7 @@ async function bootstrap(){
   console.log('Initial administrator created; remove bootstrap environment variables');
  });
 }
-app.get('/',(req,res)=>res.json({service:'deiby-barber-api',version:'1.7.0-alpha.1',environment:'development'}));
+app.get('/',(req,res)=>res.json({service:'deiby-barber-api',version:'1.8.0-alpha.1',environment:'development'}));
 app.get('/health',async(req,res)=>{
  try{
   const {rowCount}=await pool.query("SELECT 1 FROM schema_migrations WHERE version='002_auth'");
@@ -169,6 +169,7 @@ require('./club').register(app,{pool,tx,auth,allow,fail,uuid});
 require('./analytics').register(app,{pool,auth,allow,fail});
 require('./calendar').register(app,{pool,tx,auth,allow,fail,uuid});
 require('./connect').register(app,{pool,auth,allow,fail,uuid});
+require('./pay').register(app,{pool,tx,auth,allow,fail,uuid,express});
 app.use('/alpha', express.static(require('node:path').join(__dirname,'public'), {setHeaders:res=>{res.setHeader('Cache-Control','no-store');res.setHeader('X-Robots-Tag','noindex, nofollow');}}));
 app.use((req,res)=>res.status(404).json({error:'Ruta no encontrada'}));
 app.use((e,req,res,next)=>{
@@ -180,7 +181,7 @@ app.use((e,req,res,next)=>{
  res.status(status).json({error:status===500?'Error interno':e.message});
 });
 async function start(){
- await pool.query("SELECT 1 FROM schema_migrations WHERE version='007_connect'").then(r=>{if(!r.rowCount)throw new Error('Required migration missing');});
+ await pool.query("SELECT 1 FROM schema_migrations WHERE version='008_pay'").then(r=>{if(!r.rowCount)throw new Error('Required migration missing');});
  await bootstrap();
  const server=app.listen(Number(env.PORT)||10000,'0.0.0.0',()=>{console.log('Deiby API ready');void mediaService.probe().then(r=>console.log('R2 connectivity:',r.status)).catch(()=>console.warn('R2 connectivity: unavailable'));});
  process.once('SIGTERM',()=>server.close(()=>pool.end().then(()=>process.exit(0))));
