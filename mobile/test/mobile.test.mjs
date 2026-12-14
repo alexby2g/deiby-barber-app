@@ -5,7 +5,7 @@ const load=f=>readFile(new URL('../'+f,import.meta.url),'utf8');
 test('mobile packages the complete existing authenticated UI locally',async()=>{
  const [markup,js]=await Promise.all([load('src/generated/markup.html'),load('src/generated/legacy-app.js')]);
  for(const id of ['loginForm','dashboard','workspace','nav','logout','notice'])assert.ok(markup.includes('id="'+id+'"'));
- assert.ok(!/<script\b/i.test(markup));assert.ok(markup.includes('2.6 MOBILE ALPHA'));
+ assert.ok(!/<script\b/i.test(markup));assert.ok(markup.includes('2.7 MOBILE ALPHA'));
  for(const name of ['agenda','book','club','store','gaming','media','settings','analytics','calendar','connect','pay'])assert.match(js,new RegExp('async function '+name+'\\('));
  assert.ok(!/\bfetch\(/.test(js));assert.ok(js.includes('await saveReport(blob,'));
 });
@@ -26,3 +26,5 @@ test('client loyalty card uses lifetime visits and actual rewards',async()=>{con
 test('mobile includes booking requests, native image picker and visible permission tools',async()=>{const [js,photo,noti,pkg]=await Promise.all([load('src/generated/legacy-app.js'),load('src/photos.js'),load('src/notifications.js'),load('package.json')]);assert.ok(js.includes('async function requests()'));assert.ok(js.includes('chooseNativePhoto(input,source)'));assert.ok(js.includes('Probar alarma en 20 segundos'));assert.ok(photo.includes('Camera.getPhoto'));assert.ok(photo.includes('saveToGallery:false'));assert.ok(noti.includes('changeExactNotificationSetting'));assert.ok(JSON.parse(pkg).dependencies['@capacitor/camera']);});
 
 test('client onboarding and dynamic home use local supported views',async()=>{const js=await load('src/generated/legacy-app.js');assert.ok(js.includes('installClientRegistration()'));assert.ok(js.includes("api('/client-home')"));assert.ok(js.includes("api('/auth/register-client'"));assert.ok(js.includes('cfg.shortcuts.map'));});
+
+test('style module preserves explicit booking selection and uses private camera upload',async()=>{const js=await load('src/generated/legacy-app.js');assert.ok(js.includes('async function myStyle()'));assert.ok(js.includes('async function styleReviews()'));assert.ok(js.includes('repeatSelection=null'));assert.ok(js.includes("api('/style/preferences'"));assert.ok(js.includes("apiFetch('/api/style/'+a.id+'/photo"));assert.ok(js.includes('Repetir este corte'));});
