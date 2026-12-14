@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+const load=f=>readFile(new URL('../'+f,import.meta.url),'utf8');
+test('mobile packages the complete existing authenticated UI locally',async()=>{
+ const [markup,js]=await Promise.all([load('src/generated/markup.html'),load('src/generated/legacy-app.js')]);
+ for(const id of ['loginForm','dashboard','workspace','nav','logout','notice'])assert.ok(markup.includes('id="'+id+'"'));
+ assert.ok(!/<script\b/i.test(markup));assert.ok(markup.includes('2.0 MOBILE ALPHA'));
+ for(const name of ['agenda','book','club','store','gaming','media','settings','analytics','calendar','connect','pay'])assert.match(js,new RegExp('async function '+name+'\\('));
+ assert.ok(!/\bfetch\(/.test(js));assert.ok(js.includes('await saveReport(blob,'));
+});
+test('native config loads local assets and disallows cleartext',async()=>{
+ const c=JSON.parse(await load('capacitor.config.json'));assert.equal(c.appId,'com.agrstudio.deibybarber');assert.equal(c.webDir,'dist');assert.equal(c.server.cleartext,false);assert.equal(c.server.url,undefined);assert.equal(c.server.androidScheme,'https');assert.equal(c.server.iosScheme,'capacitor');
+});
+test('the bridge sends requests only to fixed HTTPS API and keeps auth out of storage',async()=>{
+ const bridge=await load('src/bridge.js'),js=await load('src/generated/legacy-app.js');
+ assert.ok(bridge.includes("const API='https://deiby-barber-app.onrender.com'"));
+ assert.ok(bridge.includes("redirect:'error'"));assert.ok(bridge.includes("credentials:'omit'"));
+ assert.ok(!/localStorage|sessionStorage/.test(js));assert.ok(bridge.includes('Directory.Cache'));assert.ok(bridge.includes('Share.share'));
+});
