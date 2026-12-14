@@ -130,6 +130,8 @@ app.post('/api/appointments',auth,allow('client'),async(req,res)=>{
   const {rows:[service]}=await db.query('SELECT price,duration_minutes FROM services WHERE id=$1 AND active FOR SHARE',[serviceId]);
   if(!service)throw fail(404,'Servicio no disponible');
   const end=new Date(ms+service.duration_minutes*60000);
+  await db.query('SELECT id FROM clients WHERE id=$1 FOR UPDATE',[req.user.client_id]);
+  if((await db.query("SELECT 1 FROM appointments WHERE client_id=$1 AND status IN ('pending','confirmed') AND starts_at<$3 AND ends_at>$2 LIMIT 1",[req.user.client_id,start,end])).rowCount)throw fail(409,'Ya tienes una cita en ese horario');
   const {rowCount}=await db.query("SELECT 1 FROM barber_hours h JOIN barbers b ON b.id=h.barber_id AND b.active WHERE h.barber_id=$1 AND h.weekday=extract(dow FROM $2::timestamptz AT TIME ZONE 'America/La_Paz') AND ($2::timestamptz AT TIME ZONE 'America/La_Paz')::date=($3::timestamptz AT TIME ZONE 'America/La_Paz')::date AND h.opens_at<=($2::timestamptz AT TIME ZONE 'America/La_Paz')::time AND h.closes_at>=($3::timestamptz AT TIME ZONE 'America/La_Paz')::time LIMIT 1",[barberId,start,end]);
   if(!rowCount)throw fail(409,'Fuera del horario del barbero');
   const {rows:[appointment]}=await db.query('INSERT INTO appointments(client_id,barber_id,service_id,starts_at,ends_at,price) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,starts_at,ends_at,price,status',[req.user.client_id,barberId,serviceId,start,end,service.price]);
@@ -145,6 +147,7 @@ app.patch('/api/appointments/:id/status',auth,allow('client','barber','admin'),a
   if(req.user.role==='client'&&(a.client_id!==req.user.client_id||status!=='cancelled'))throw fail(403,'Acceso no autorizado');
   if(req.user.role==='barber'&&a.barber_id!==req.user.barber_id)throw fail(403,'Acceso no autorizado');
   if(a.status===status)return {id,status};
+  if(status==='confirmed'&&new Date(a.starts_at)<=new Date())throw fail(409,'No puedes confirmar una cita pasada');
   const transitions={pending:['confirmed','cancelled'],confirmed:['cancelled','completed','no_show']};
   if(!transitions[a.status]?.includes(status))throw fail(409,'Transición no permitida');
   if(status==='completed'){
@@ -192,7 +195,7 @@ app.use((e,req,res,next)=>{
  res.status(status).json({error:status===500?'Error interno':e.message});
 });
 async function start(){
- await pool.query("SELECT 1 FROM schema_migrations WHERE version='014_client_style'").then(r=>{if(!r.rowCount)throw new Error('Required migration missing');});
+ await pool.query("SELECT 1 FROM schema_migrations WHERE version='015_booking_workflow'").then(r=>{if(!r.rowCount)throw new Error('Required migration missing');});
  await bootstrap();
  const server=app.listen(Number(env.PORT)||10000,'0.0.0.0',()=>{console.log('Deiby API ready');void pushSender.probe().then(status=>console.log('FCM authentication:',status));void mediaService.probe().then(r=>console.log('R2 connectivity:',r.status)).catch(()=>console.warn('R2 connectivity: unavailable'));});
  process.once('SIGTERM',()=>server.close(()=>pool.end().then(()=>process.exit(0))));
