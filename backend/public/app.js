@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 let token=null,user=null,page='home',revision=0;
 const roles={client:'DB CLIENT',barber:'DB PRO',admin:'DB BUSINESS'};
-const menus={client:[['home','Inicio'],['book','Reservar'],['agenda','Mis citas'],['calendar','Calendario'],['club','Club DB'],['store','Tienda'],['gaming','Gaming'],['media','Galería']],barber:[['home','Resumen'],['agenda','Mi agenda'],['calendar','Calendario'],['commissions','Comisiones'],['media','Galería']],admin:[['home','Resumen'],['agenda','Reservas'],['calendar','Calendario'],['accounts','Usuarios'],['services','Servicios'],['hours','Horarios'],['cash','Caja'],['commissions','Comisiones'],['store','Tienda'],['gaming','Gaming'],['media','Multimedia'],['settings','Personalización'],['club','Club DB'],['analytics','Analytics']]};
+const menus={client:[['home','Inicio'],['book','Reservar'],['agenda','Mis citas'],['calendar','Calendario'],['club','Club DB'],['store','Tienda'],['gaming','Gaming'],['media','Galería'],['connect','Notificaciones']],barber:[['home','Resumen'],['agenda','Mi agenda'],['calendar','Calendario'],['commissions','Comisiones'],['media','Galería'],['connect','Notificaciones']],admin:[['home','Resumen'],['agenda','Reservas'],['calendar','Calendario'],['accounts','Usuarios'],['services','Servicios'],['hours','Horarios'],['cash','Caja'],['commissions','Comisiones'],['store','Tienda'],['gaming','Gaming'],['media','Multimedia'],['settings','Personalización'],['club','Club DB'],['analytics','Analytics'],['connect','DB Connect']]};
 const states={pending:'Pendiente',confirmed:'Confirmada',completed:'Completada',cancelled:'Cancelada',no_show:'No asistió',delivered:'Entregado'};
 const money=v=>'Bs '+Number(v||0).toFixed(2);
 const time=v=>new Date(v).toLocaleString('es-BO',{timeZone:'America/La_Paz'});
@@ -162,6 +162,27 @@ async function calendar(){
  }
  return wrap;
 }
-const views={home,agenda,book,accounts,services,hours,cash,commissions,club,store,gaming,media,settings,analytics,calendar};
+const connectKinds={event:'Actividad',reminder:'Recordatorio',promotion:'Promoción',product:'Producto',announcement:'Anuncio'};
+async function connect(){
+ const data=await api('/connect'),role=user.role,p=panel('DB Connect'),wrap=node('div');
+ p.append(node('p',data.unread+' avisos sin leer · Los recordatorios se actualizan al consultar la aplicación.'));
+ actions(p,action('Actualizar',refresh),action('Marcar todos como leídos',async()=>{await api('/connect/read-all','POST',{});await refresh();}));
+ if(role==='client'){const pref=panel('Preferencias de comunicación');pref.append(node('p','Los avisos de tus citas y membresías son operativos. Puedes elegir si deseas ver promociones y novedades comerciales dentro de la aplicación.'));const label=node('label'),check=node('input');check.type='checkbox';check.checked=data.marketingOptIn;label.className='connect-consent';label.append(check,node('span','Acepto recibir promociones y novedades en la aplicación'));pref.append(label);actions(pref,action('Guardar preferencia',async()=>{await api('/connect/preferences','PATCH',{marketingOptIn:check.checked});await refresh();notice('Preferencia guardada.');},true));wrap.append(pref);}
+ empty(p,data.items,'No tienes notificaciones por ahora.');
+ for(const x of data.items){const e=entry(p,x.title,time(x.at)+' · '+(connectKinds[x.kind]||x.kind)+(x.read?' · Leído':' · Nuevo'));e.classList.add('connect-entry');if(!x.read)e.classList.add('unread');e.append(node('p',x.body,'connect-body'));if(!x.read)actions(e,action('Marcar como leído',async()=>{await api('/connect/read','PATCH',{key:x.key});await refresh();}));}
+ wrap.append(p);
+ if(role==='admin'){
+ const rows=await api('/admin/connect/campaigns'),create=panel('Crear anuncio comercial'),history=panel('Campañas publicadas');
+ const body=field('body','Mensaje','text',{minLength:2,maxLength:500});
+ const f=form(create,[field('title','Título','text',{minLength:2,maxLength:120}),body,select('kind','Tipo',[['promotion','Promoción'],['product','Nuevo producto'],['announcement','Anuncio']]),select('audience','Destinatarios',[['clients','Clientes que aceptaron promociones'],['members','Miembros VIP vigentes que aceptaron promociones']]),field('days','Vigencia en días','number',{min:1,max:30,step:1,value:7})],'Publicar en la aplicación',async d=>{if(!confirm('¿Publicar el anuncio para los clientes que aceptaron promociones?'))throw Error('Publicación cancelada');await api('/admin/connect/campaigns','POST',{...d,days:Number(d.days)});});
+ create.append(node('small','Publicación interna únicamente. No envía SMS, correos ni WhatsApp. Los clientes pueden desactivar las promociones.'));
+ empty(history,rows);for(const x of rows){const active=x.active&&new Date(x.ends_at)>new Date(),e=entry(history,x.title,(connectKinds[x.kind]||x.kind)+' · '+(x.audience==='members'?'Miembros VIP':'Clientes')+' · '+(active?'Vigente':x.active?'Vencida':'Archivada')+' · Hasta '+time(x.ends_at));e.append(node('p',x.body,'connect-body'));if(active)actions(e,action('Archivar',async()=>{if(!confirm('¿Retirar este anuncio?'))return;await api('/admin/connect/campaigns/'+x.id+'/archive','PATCH',{});await refresh();}));}
+ wrap.append(grid(create,history));
+ }
+ const brand=await api('/settings'),phone=String(brand.phone||'').trim().replace(/[\s()-]/g,'');const digits=/^\+[1-9]\d{7,14}$/.test(phone)?phone.slice(1):/^[67]\d{7}$/.test(phone)?'591'+phone:'';
+ if(digits&&role==='client'){const contact=panel('Contacto con la barbería'),a=node('a','Abrir WhatsApp','connect-link');a.href='https://wa.me/'+digits;a.target='_blank';a.rel='noopener noreferrer';contact.append(node('p','Abre una conversación con el número comercial configurado. El mensaje lo escribes y envías tú.'),a);wrap.append(contact);}
+ return wrap;
+}
+const views={home,agenda,book,accounts,services,hours,cash,commissions,club,store,gaming,media,settings,analytics,calendar,connect};
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');b.disabled=true;notice('Conectando...');try{const d=await api('/auth/login','POST',Object.fromEntries(new FormData(f)));token=d.token;f.reset();user=await api('/me');applyBrand(await api('/settings'));page='home';$('login').hidden=true;$('dashboard').hidden=false;$('role').textContent=roles[user.role];$('welcome').textContent='Hola, '+user.name;notice('');await refresh();}catch(err){clearSession();notice(err.message);}finally{b.disabled=false;}});
 $('logout').addEventListener('click',async()=>{try{await api('/auth/logout');notice('Sesión cerrada.');}catch(e){notice('Sesión local cerrada. No se pudo confirmar revocación en el servidor.');}finally{clearSession();}});
