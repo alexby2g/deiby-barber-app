@@ -195,7 +195,7 @@ app.use((e,req,res,next)=>{
  res.status(status).json({error:status===500?'Error interno':e.message});
 });
 async function start(){
- await pool.query("SELECT 1 FROM schema_migrations WHERE version='015_booking_workflow'").then(r=>{if(!r.rowCount)throw new Error('Required migration missing');});
+ await pool.query("SELECT 1 FROM schema_migrations WHERE version='016_booking_proposals'").then(r=>{if(!r.rowCount)throw new Error('Required migration missing');});
  await bootstrap();
  const server=app.listen(Number(env.PORT)||10000,'0.0.0.0',()=>{console.log('Deiby API ready');void pushSender.probe().then(status=>console.log('FCM authentication:',status));void mediaService.probe().then(r=>console.log('R2 connectivity:',r.status)).catch(()=>console.warn('R2 connectivity: unavailable'));});
  process.once('SIGTERM',()=>server.close(()=>pool.end().then(()=>process.exit(0))));
