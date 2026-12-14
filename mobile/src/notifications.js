@@ -1,0 +1,73 @@
+import { Capacitor } from '@capacitor/core';
+import { PushNotifications } from '@capacitor/push-notifications';
+import { LocalNotifications } from '@capacitor/local-notifications';
+import { App } from '@capacitor/app';
+import { apiFetch } from './bridge.js';
+const android=Capacitor.isNativePlatform()&&Capacitor.getPlatform()==='android';
+const channelId='db-appointments';
+let session=null,registeredToken=null,initialized=false,enabled=false,generation=0,serial=Promise.resolve();
+const queue=fn=>{const p=serial.then(fn,fn);serial=p.catch(()=>{});return p;};
+async function call(s,path,method='GET',body){
+ const r=await apiFetch('/api/push/'+path,{method,headers:{Authorization:'Bearer '+s.token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined});
+ if(!r.ok)throw Error('No se pudo sincronizar los recordatorios');return r.json();
+}
+function message(text){const p=document.getElementById('notice');if(p)p.textContent=text;}
+export function reminderPlan(rows,now=Date.now()){
+ const result=[];let id=710000;
+ for(const row of rows){const start=Date.parse(row.starts_at);if(!Number.isFinite(start))continue;
+ for(const minutes of [1440,120,30]){const at=start-minutes*60000;if(at<=now)continue;
+ result.push({id:id++,title:'Deiby Barber · Recordatorio',body:'Tienes una cita programada. Consulta tu agenda para verificar el horario vigente.',schedule:{at:new Date(at),allowWhileIdle:true},channelId,extra:{dbReminder:true}});}
+ }return result;
+}
+async function cancelLocal(){
+ const pending=await LocalNotifications.getPending();
+ const owned=pending.notifications.filter(n=>n.id>=710000&&n.id<711000);
+ if(owned.length)await LocalNotifications.cancel({notifications:owned.map(n=>({id:n.id}))});
+}
+async function syncInternal(s,g){
+ if(!android||!enabled||!s||s.user.role!=='client'||g!==generation)return;
+ const rows=await call(s,'reminders');
+ if(g!==generation)return;
+ const notifications=reminderPlan(rows);
+ await cancelLocal();
+ if(g!==generation)return;
+ if(notifications.length)await LocalNotifications.schedule({notifications});
+}
+export function syncReminders(){const s=session,g=generation;return queue(()=>syncInternal(s,g));}
+async function init(){
+ if(initialized)return;initialized=true;
+ await LocalNotifications.createChannel({id:channelId,name:'Recordatorios de citas',description:'Avisos de citas de Deiby Barber',importance:4,vibration:true,visibility:0});
+ await PushNotifications.addListener('registration',async ({value})=>{
+  const s=session,g=generation;if(!s||!enabled)return;
+  try{await call(s,'device','POST',{token:value});if(g!==generation){await call(s,'disable','POST',{token:value}).catch(()=>{});return;}registeredToken=value;message('Notificaciones push registradas en este dispositivo.');}catch{message('No se pudo registrar el dispositivo en el servidor.');}
+ });
+ await PushNotifications.addListener('registrationError',()=>message('Firebase no pudo registrar este dispositivo.'));
+ await PushNotifications.addListener('pushNotificationReceived',()=>{void syncReminders().catch(()=>{});});
+ await App.addListener('appStateChange',({isActive})=>{if(isActive&&session&&enabled)void syncReminders().catch(()=>{});});
+}
+export async function enableNotifications(){
+ if(!android)throw Error('Disponible en el APK Android');
+ if(!session)throw Error('Inicia sesión primero');
+ await init();
+ let permission=await PushNotifications.checkPermissions();if(permission.receive!=='granted')permission=await PushNotifications.requestPermissions();
+ if(permission.receive!=='granted')throw Error('Activa las notificaciones en los ajustes de Android');
+ let local=await LocalNotifications.checkPermissions();if(local.display!=='granted')local=await LocalNotifications.requestPermissions();
+ enabled=true;
+ await PushNotifications.register();
+ if(local.display==='granted')await syncReminders();
+ return local.display==='granted'?'Permisos concedidos. Registro Firebase iniciado; alarmas sincronizadas.':'Push solicitado; faltan permisos para alarmas locales.';
+}
+export function setNotificationSession(token,user){
+ if(!android)return;generation++;session={token,user};enabled=false;registeredToken=null;
+ // A fresh login requires explicit activation; remove alarms from a previous account.
+ void queue(()=>cancelLocal()).catch(()=>{});
+}
+export async function disableNotifications(){
+ if(!android)return;
+ const s=session,t=registeredToken;enabled=false;generation++;
+ if(s&&t)await call(s,'disable','POST',{token:t}).catch(()=>{});
+ registeredToken=null;
+ await queue(async()=>{await cancelLocal();await PushNotifications.unregister().catch(()=>{});});
+}
+export function clearNotificationSession(){if(!android)return;void disableNotifications().catch(()=>{});session=null;}
+export function notificationStatus(){return {android,enabled,registered:!!registeredToken};}
