@@ -1,13 +1,13 @@
 {
   "name": "deiby-barber-api",
-  "version": "1.10.0-alpha.1",
+  "version": "1.11.0-alpha.1",
   "private": true,
   "engines": {
     "node": ">=22 <25"
   },
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check business.js && node --check media.js && node --check settings.js && node --check club.js && node --check analytics.js && node --check calendar.js && node --check connect.js && node --check pay.js && node --check push.js && node --check fcm.js && node --check push-scheduler.js && node --check experience.js && node --check booking-requests.js && node --check public/app.js && npm test",
+    "check": "node --check server.js && node --check business.js && node --check media.js && node --check settings.js && node --check club.js && node --check analytics.js && node --check calendar.js && node --check connect.js && node --check pay.js && node --check push.js && node --check fcm.js && node --check push-scheduler.js && node --check experience.js && node --check booking-requests.js && node --check onboarding.js && node --check public/app.js && npm test",
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
