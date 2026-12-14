@@ -78,7 +78,7 @@ async function dispatch(pool,sender){
     const {rowCount}=await db.query('SELECT 1 FROM push_devices d JOIN profiles p ON p.id=d.profile_id AND p.active WHERE d.token=$1 AND d.profile_id=$2 AND d.enabled AND (NOT $3 OR p.marketing_opt_in)',[n.token,n.profile_id,marketing.has(n.kind)]);
     if(!rowCount){status='failed';}
     else if(n.kind==='appointment'&&!(await db.query("SELECT 1 FROM appointments a JOIN clients c ON c.id=a.client_id WHERE a.id=$1 AND a.starts_at=$2 AND a.status='confirmed' AND a.starts_at>now() AND c.profile_id=$3",[n.appointment_id,n.appointment_start,n.profile_id])).rowCount){status='failed';}
-    else await sender.send(n.token,{title:'Deiby Barber',body:messages[n.kind]});
+    else {let body=messages[n.kind];if(n.kind==='event'){const eventId=n.notice_key.slice(6);const {rows:[event]}=await db.query('SELECT title FROM connect_events WHERE id=$1 AND recipient_id=$2',[eventId,n.profile_id]);const safeTitles=new Set(['Nueva solicitud de cita','Cita confirmada','Cita cancelada','Cita reprogramada','Propuesta de cita','Propuesta no aceptada','Solicitud no confirmada','Servicio completado','Cita marcada como no asistida']);if(event&&safeTitles.has(event.title))body=event.title+'. Abre la aplicación para ver los detalles.';}await sender.send(n.token,{title:'Deiby Barber',body});}
    }catch(e){
     status=e.unregistered||claim.rows[0].attempts>=3?'failed':'retry';
     if(e.unregistered)await db.query('UPDATE push_devices SET enabled=false WHERE token=$1 AND profile_id=$2',[n.token,n.profile_id]);
