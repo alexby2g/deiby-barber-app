@@ -16,6 +16,9 @@ app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(helmet({contentSecurityPolicy:{directives:{imgSrc:["'self'","data:","blob:"],mediaSrc:["'self'","blob:"]}}}));
 const origins = new Set((env.ALLOWED_ORIGINS || '').split(',').map(s=>s.trim()).filter(Boolean));
+// Capacitor local WebView origins; API authorization remains mandatory.
+origins.add('https://localhost');
+origins.add('capacitor://localhost');
 app.use(cors({origin:(origin,cb)=>cb(null,!origin || origins.has(origin)),methods:['GET','POST','PATCH'],allowedHeaders:['Content-Type','Authorization']}));
 app.use(express.json({limit:'24kb'}));
 app.use('/api',rateLimit({windowMs:60000,limit:120,standardHeaders:'draft-7',legacyHeaders:false}));
@@ -72,7 +75,7 @@ async function bootstrap(){
   console.log('Initial administrator created; remove bootstrap environment variables');
  });
 }
-app.get('/',(req,res)=>res.json({service:'deiby-barber-api',version:'1.8.0-alpha.1',environment:'development'}));
+app.get('/',(req,res)=>res.json({service:'deiby-barber-api',version:'1.8.1-alpha.1',environment:'development'}));
 app.get('/health',async(req,res)=>{
  try{
   const {rowCount}=await pool.query("SELECT 1 FROM schema_migrations WHERE version='002_auth'");
