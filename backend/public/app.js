@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 let token=null,user=null,page='home',revision=0;
 const roles={client:'DB CLIENT',barber:'DB PRO',admin:'DB BUSINESS'};
-const menus={client:[['home','Inicio'],['book','Reservar'],['agenda','Mis citas'],['club','Club DB'],['store','Tienda'],['gaming','Gaming'],['media','Galería']],barber:[['home','Resumen'],['agenda','Mi agenda'],['commissions','Comisiones'],['media','Galería']],admin:[['home','Resumen'],['agenda','Reservas'],['accounts','Usuarios'],['services','Servicios'],['hours','Horarios'],['cash','Caja'],['commissions','Comisiones'],['store','Tienda'],['gaming','Gaming'],['media','Multimedia'],['settings','Personalización'],['club','Club DB'],['analytics','Analytics']]};
+const menus={client:[['home','Inicio'],['book','Reservar'],['agenda','Mis citas'],['calendar','Calendario'],['club','Club DB'],['store','Tienda'],['gaming','Gaming'],['media','Galería']],barber:[['home','Resumen'],['agenda','Mi agenda'],['calendar','Calendario'],['commissions','Comisiones'],['media','Galería']],admin:[['home','Resumen'],['agenda','Reservas'],['calendar','Calendario'],['accounts','Usuarios'],['services','Servicios'],['hours','Horarios'],['cash','Caja'],['commissions','Comisiones'],['store','Tienda'],['gaming','Gaming'],['media','Multimedia'],['settings','Personalización'],['club','Club DB'],['analytics','Analytics']]};
 const states={pending:'Pendiente',confirmed:'Confirmada',completed:'Completada',cancelled:'Cancelada',no_show:'No asistió',delivered:'Entregado'};
 const money=v=>'Bs '+Number(v||0).toFixed(2);
 const time=v=>new Date(v).toLocaleString('es-BO',{timeZone:'America/La_Paz'});
@@ -10,7 +10,7 @@ const dateLocal=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'America/La_
 const daynames=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
 function node(tag,content,cls){const el=document.createElement(tag);if(content!==undefined)el.textContent=content;if(cls)el.className=cls;return el;}
 function notice(s){$('notice').textContent=s||'';}
-function clearSession(){analyticsRange=null;applyBrand({brand_name:'DEIBY BARBER',tagline:'DIGITAL EXPERIENCE',accent:'red'});releaseMedia();revision++;token=null;user=null;page='home';$('workspace').replaceChildren();$('nav').replaceChildren();$('dashboard').hidden=true;$('login').hidden=false;}
+function clearSession(){calendarState=null;analyticsRange=null;applyBrand({brand_name:'DEIBY BARBER',tagline:'DIGITAL EXPERIENCE',accent:'red'});releaseMedia();revision++;token=null;user=null;page='home';$('workspace').replaceChildren();$('nav').replaceChildren();$('dashboard').hidden=true;$('login').hidden=false;}
 async function api(path,method='GET',body){const headers={},current=token;if(current)headers.Authorization='Bearer '+current;if(body!==undefined)headers['Content-Type']='application/json';const r=await fetch('/api'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});if(r.status===204)return null;const data=await r.json().catch(()=>({}));if(!r.ok){if(r.status===401&&current&&current===token)clearSession();throw new Error(data.error||'No se pudo completar la operación.');}return data;}
 function field(name,label,type='text',extra={}){const l=node('label',label);const i=node('input');i.name=name;i.type=type;i.required=true;Object.assign(i,extra);l.append(i);return l;}
 function select(name,label,options){const l=node('label',label);const s=node('select');s.name=name;s.required=true;for(const [v,t] of options){const o=node('option',t);o.value=v;s.append(o);}l.append(s);return l;}
@@ -117,6 +117,51 @@ async function analytics(){
  for(const x of data.services)entry(services,x.name,x.completed+' completados · '+money(x.gross));
  wrap.append(daily,grid(ap,origins,staff,services));wrap.append(node('small','Caja según fecha del movimiento. Citas según fecha programada y estado actual. Rendimiento y comisiones según fecha de finalización. El saldo no equivale a utilidad. Rankings: hasta 100 filas; Excel: hasta 2000 movimientos.'));return wrap;
 }
-const views={home,agenda,book,accounts,services,hours,cash,commissions,club,store,gaming,media,settings,analytics};
+let calendarState=null;
+const calDay=v=>new Date(v).toLocaleDateString('sv-SE',{timeZone:'America/La_Paz'});
+const calClock=v=>new Date(v).toLocaleTimeString('es-BO',{timeZone:'America/La_Paz',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+function shiftDay(d,n){const t=new Date(d+'T12:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10);}
+function calendarRange(d,view){if(view==='day')return {from:d,to:d};if(view==='week'){const w=(new Date(d+'T12:00:00Z').getUTCDay()+6)%7;const from=shiftDay(d,-w);return {from,to:shiftDay(from,6)};}const first=d.slice(0,7)+'-01',t=new Date(first+'T12:00:00Z');t.setUTCMonth(t.getUTCMonth()+1);return {from:first,to:shiftDay(t.toISOString().slice(0,10),-1)};}
+async function calendar(){
+ if(!calendarState)calendarState={date:dateLocal(),view:'week',mode:'barber',barberId:'',stationId:''};
+ const st={...calendarState},role=user.role,staff=role!=='client',range=calendarRange(st.date,st.view),params=new URLSearchParams({...range,mode:st.mode});
+ if(st.mode==='barber'&&st.barberId)params.set('barberId',st.barberId);if(st.mode==='gaming'&&st.stationId)params.set('stationId',st.stationId);
+ const [data,catalog,stations]=await Promise.all([api('/calendar?'+params),api('/catalog'),role==='barber'?Promise.resolve([]):api('/gaming/stations')]);
+ const wrap=node('div'),p=panel('DB Calendar Pro'),f=node('form',undefined,'filters');
+ const date=field('date','Fecha de referencia','date',{value:st.date,min:'2000-01-01',max:'2100-12-31'}),view=select('view','Vista',[['day','Día'],['week','Semana'],['month','Mes']]);view.querySelector('select').value=st.view;f.append(date,view);
+ if(role!=='barber'){const mode=select('mode','Agenda',[['barber','Barbería'],['gaming','Gaming Zone']]);mode.querySelector('select').value=st.mode;f.append(mode);mode.addEventListener('change',async()=>{calendarState={...st,date:date.querySelector('input').value||st.date,view:view.querySelector('select').value,mode:mode.querySelector('select').value,barberId:'',stationId:''};await refresh();});}
+ if(st.mode==='barber'&&role!=='barber'){const b=select('barberId','Profesional',[['','Todos'],...catalog.barbers.map(x=>[x.id,x.name])]);b.querySelector('select').required=false;b.querySelector('select').value=st.barberId;f.append(b);}
+ if(st.mode==='gaming'){const s=select('stationId','Consola',[['','Todas'],...stations.map(x=>[x.id,x.name])]);s.querySelector('select').required=false;s.querySelector('select').value=st.stationId;f.append(s);}
+ f.append(node('button','Consultar','primary'));f.addEventListener('submit',async e=>{e.preventDefault();calendarState={...st,...Object.fromEntries(new FormData(f))};await refresh();});p.append(f);
+ function move(dir){let d=st.date;if(st.view==='month'){const t=new Date(d.slice(0,7)+'-01T12:00:00Z');t.setUTCMonth(t.getUTCMonth()+dir);d=t.toISOString().slice(0,10);}else d=shiftDay(d,dir*(st.view==='week'?7:1));calendarState={...st,date:d};return refresh();}
+ actions(p,action('← Anterior',()=>move(-1)),action('Hoy',()=>{calendarState={...st,date:dateLocal()};return refresh();}),action('Siguiente →',()=>move(1)));
+ p.append(node('p',range.from+' — '+range.to+' · Hora de Bolivia'));if(data.truncated)p.append(node('p','Hay más registros: reduce el intervalo o aplica filtros.'));
+ const legend=node('div',undefined,'calendar-legend');for(const k of ['pending','confirmed','completed','cancelled','no_show','blocked'])legend.append(node('span',k==='blocked'?'Bloqueado':states[k],'cal-event '+k));p.append(legend);
+ const cal=node('div',undefined,'calendar-grid '+st.view),items=[...data.events.map(x=>({...x,kind:st.mode})),...data.blocks.map(x=>({...x,kind:'block',status:'blocked'}))],days=[];
+ for(let d=range.from;d<=range.to;d=shiftDay(d,1))days.push(d);
+ function eventsOn(d){const end=shiftDay(d,1);return items.filter(x=>new Date(x.starts_at)<new Date(end+'T00:00:00-04:00')&&new Date(x.ends_at)>new Date(d+'T00:00:00-04:00')).sort((a,b)=>new Date(a.starts_at)-new Date(b.starts_at));}
+ if(st.view!=='day'){for(const d of ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'])cal.append(node('div',d,'cal-weekday'));if(st.view==='month'){const offset=(new Date(range.from+'T12:00:00Z').getUTCDay()+6)%7;for(let i=0;i<offset;i++)cal.append(node('div',undefined,'cal-blank'));}}
+ const selected=panel('Detalle de agenda'),list=node('div');selected.append(list);
+ function showDay(d){list.replaceChildren(node('h3',d));const rows=eventsOn(d);empty(list,rows,'No hay citas ni bloqueos para este día.');for(const x of rows){
+  const title=x.kind==='block'?x.reason:x.kind==='gaming'?x.station:x.service+' · '+(role==='client'?x.barber:x.client);
+  const item=entry(list,title,time(x.starts_at)+' — '+time(x.ends_at)+(x.kind==='barber'&&role==='admin'?' · '+x.barber:x.kind==='gaming'&&role==='admin'?' · '+x.client:''),x.status==='blocked'?'Bloqueado':x.status);
+  if(x.kind==='block'&&staff)actions(item,action('Quitar bloqueo',async()=>{if(!confirm('¿Liberar este horario?'))return;await api('/calendar/blocks/'+x.id+'/cancel','PATCH',{});await refresh();}));
+  if(x.kind==='barber'||x.kind==='gaming'){
+   let available=[];if(x.kind==='barber'){available=role==='client'?(['pending','confirmed'].includes(x.status)?['cancelled']:[]):x.status==='pending'?['confirmed','cancelled']:x.status==='confirmed'?['completed','cancelled','no_show']:[];}
+   else if(role==='admin')available=x.status==='pending'?['confirmed','cancelled']:x.status==='confirmed'?['completed','cancelled']:[];
+   if(available.length)actions(item,...available.map(k=>action({confirmed:'Confirmar',cancelled:'Cancelar',completed:'Completar',no_show:'No asistió'}[k],async()=>{if((k==='cancelled'||k==='completed')&&!confirm(k==='completed'?'¿Registrar como realizado y cobrado?':'¿Cancelar reserva?'))return;await api((x.kind==='gaming'?'/gaming/reservations/':'/appointments/')+x.id+'/status','PATCH',{status:k});await refresh();},k==='confirmed')));
+   if(x.kind==='barber'&&staff&&['pending','confirmed'].includes(x.status)&&new Date(x.starts_at)>new Date())form(detail(item,'Reprogramar cita'),[field('date','Nueva fecha','date',{min:dateLocal(),value:calDay(x.starts_at)}),field('time','Nueva hora','time',{step:900,value:calClock(x.starts_at)})],'Guardar nueva hora',d=>api('/calendar/appointments/'+x.id+'/reschedule','PATCH',{startsAt:d.date+'T'+d.time+':00-04:00'}));
+  }
+ }}
+ for(const d of days){const cell=node('section',undefined,'cal-cell'+(d===dateLocal()?' today':''));const head=action(st.view==='day'?d:d.slice(-2),async()=>{calendarState={...st,date:d};showDay(d);selected.scrollIntoView({block:'nearest'});});head.className='cal-date';cell.append(head);const rows=eventsOn(d);for(const x of rows.slice(0,st.view==='day'?30:3)){const label=x.kind==='block'?'Bloqueo':x.kind==='gaming'?x.station:x.service;const b=action(calClock(x.starts_at)+' '+label,async()=>{calendarState={...st,date:d};showDay(d);selected.scrollIntoView({block:'nearest'});});b.className='cal-event '+x.status;cell.append(b);}if(rows.length>(st.view==='day'?30:3))cell.append(node('small','+'+(rows.length-(st.view==='day'?30:3))+' más'));cal.append(cell);}
+ p.append(cal);showDay(st.date>=range.from&&st.date<=range.to?st.date:range.from);wrap.append(p,selected);
+ if(staff&&st.mode==='barber'){
+  const b=panel('Bloquear disponibilidad'),barbers=role==='barber'?catalog.barbers.filter(x=>x.id===user.barberId):catalog.barbers;
+  if(barbers.length)form(b,[select('barberId','Profesional',barbers.map(x=>[x.id,x.name])),field('fromDate','Desde fecha','date',{min:dateLocal(),value:st.date>=dateLocal()?st.date:dateLocal()}),field('fromTime','Desde hora','time',{step:900,value:'09:00'}),field('toDate','Hasta fecha','date',{min:dateLocal(),value:st.date>=dateLocal()?st.date:dateLocal()}),field('toTime','Hasta hora','time',{step:900,value:'10:00'}),field('reason','Motivo','text',{minLength:2,maxLength:160})],'Bloquear horario',d=>api('/calendar/blocks','POST',{barberId:d.barberId,startsAt:d.fromDate+'T'+d.fromTime+':00-04:00',endsAt:d.toDate+'T'+d.toTime+':00-04:00',reason:d.reason}));else b.append(node('p','No hay barberos activos.'));
+  b.append(node('small','Para bloquear un día completo, selecciona de 00:00 a 00:00 del día siguiente. No cancela citas existentes; si hay un cruce, el bloqueo se rechaza.'));wrap.append(b);
+ }
+ return wrap;
+}
+const views={home,agenda,book,accounts,services,hours,cash,commissions,club,store,gaming,media,settings,analytics,calendar};
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');b.disabled=true;notice('Conectando...');try{const d=await api('/auth/login','POST',Object.fromEntries(new FormData(f)));token=d.token;f.reset();user=await api('/me');applyBrand(await api('/settings'));page='home';$('login').hidden=true;$('dashboard').hidden=false;$('role').textContent=roles[user.role];$('welcome').textContent='Hola, '+user.name;notice('');await refresh();}catch(err){clearSession();notice(err.message);}finally{b.disabled=false;}});
 $('logout').addEventListener('click',async()=>{try{await api('/auth/logout');notice('Sesión cerrada.');}catch(e){notice('Sesión local cerrada. No se pudo confirmar revocación en el servidor.');}finally{clearSession();}});
