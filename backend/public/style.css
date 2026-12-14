@@ -25,3 +25,5 @@ nav button[aria-current=page]{background:#342027;border-color:#683039;color:#ff9
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 
 .media-preview img,.media-preview video{display:block;max-width:100%;max-height:320px;width:100%;object-fit:contain;border-radius:10px;margin:12px 0;background:#101013}.media-preview:empty{display:none}input[type=file]{max-width:100%;font-size:12px}
+
+body[data-accent=gold]{--red:#b88632}body[data-accent=violet]{--red:#8158db}body[data-accent=blue]{--red:#2469d9}body[data-accent=green]{--red:#208557}nav button[aria-current=page]{border-color:var(--red);color:var(--ink)}.primary{background:var(--red);border-color:var(--red)}.brand-banner{display:block;width:100%;max-height:300px;object-fit:cover;border-radius:12px;margin-top:16px}.brand>div{overflow-wrap:anywhere;min-width:0}
