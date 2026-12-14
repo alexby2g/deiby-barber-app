@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "544449229174",
+    "project_id": "deiby-barber",
+    "storage_bucket": "deiby-barber.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:544449229174:android:139dc29c59061fd109ca57",
+        "android_client_info": {
+          "package_name": "com.agrstudio.deibybarber"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCiQXLqDEmyDUCD7GldOVEHYPFnc_vFfLQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
