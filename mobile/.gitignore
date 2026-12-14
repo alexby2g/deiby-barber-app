@@ -1,0 +1,8 @@
+node_modules/
+dist/
+src/generated/
+android/
+ios/
+*.jks
+*.keystore
+.env*
