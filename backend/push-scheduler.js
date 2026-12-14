@@ -5,7 +5,7 @@ const AUD='deiby-barber-notification-scheduler';
 const REPO='alexby2g/deiby-barber-app',REF='refs/heads/main';
 const WORKFLOW=REPO+'/.github/workflows/db-notifications.yml@'+REF;
 function claimsOK(c,now=Math.floor(Date.now()/1000)){
- return c.iss===ISS&&c.aud===AUD&&c.repository===REPO&&String(c.repository_id)==='1495543766'&&c.ref===REF&&c.workflow_ref===WORKFLOW&&['schedule','workflow_dispatch'].includes(c.event_name)&&Number.isInteger(c.exp)&&Number.isInteger(c.iat)&&Number.isInteger(c.nbf)&&c.exp>now&&c.nbf<=now+30&&c.iat<=now+30&&c.exp-c.iat<=900;
+ return c.iss===ISS&&c.aud===AUD&&c.repository===REPO&&String(c.repository_id)==='1495543766'&&c.ref===REF&&c.workflow_ref===WORKFLOW&&['schedule','workflow_dispatch','push'].includes(c.event_name)&&Number.isInteger(c.exp)&&Number.isInteger(c.iat)&&Number.isInteger(c.nbf)&&c.exp>now&&c.nbf<=now+30&&c.iat<=now+30&&c.exp-c.iat<=900;
 }
 function authenticator(request=globalThis.fetch){
  let keys=[],until=0;
