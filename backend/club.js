@@ -7,14 +7,15 @@ function register(app,{pool,tx,auth,allow,fail,uuid}){
  async function lockClient(db,id){const r=await db.query('SELECT id FROM clients WHERE id=$1 FOR UPDATE',[id]);if(!r.rowCount)throw fail(404,'Cliente no disponible');}
  app.get('/api/club',...client,async(req,res)=>{
   const id=req.user.client_id;
-  const [balance,rewards,redemptions,plans,memberships]=await Promise.all([
+  const [balance,rewards,redemptions,plans,memberships,visits]=await Promise.all([
    pool.query('SELECT coalesce(sum(points),0)::integer AS points FROM loyalty_entries WHERE client_id=$1',[id]),
    pool.query('SELECT id,name,description,points_cost FROM club_rewards WHERE active ORDER BY points_cost,name LIMIT 100'),
    pool.query('SELECT id,reward_name,points_cost,status,created_at FROM club_redemptions WHERE client_id=$1 ORDER BY created_at DESC LIMIT 100',[id]),
    pool.query('SELECT id,name,benefits,price FROM club_plans WHERE active ORDER BY price,name LIMIT 100'),
-   pool.query("SELECT id,plan_name,benefits,price,starts_at,ends_at,CASE WHEN status='active' AND ends_at<=now() THEN 'expired' ELSE status END AS status FROM club_memberships WHERE client_id=$1 ORDER BY ends_at DESC LIMIT 50",[id])
+   pool.query("SELECT id,plan_name,benefits,price,starts_at,ends_at,CASE WHEN status='active' AND ends_at<=now() THEN 'expired' ELSE status END AS status FROM club_memberships WHERE client_id=$1 ORDER BY ends_at DESC LIMIT 50",[id]),
+   pool.query("SELECT count(*)::int AS total,max(completed_at) AS last_visit FROM appointments WHERE client_id=$1 AND status='completed'",[id])
   ]);
-  res.json({points:balance.rows[0].points,rewards:rewards.rows,redemptions:redemptions.rows,plans:plans.rows,memberships:memberships.rows});
+  res.json({visits:visits.rows[0].total,lastVisit:visits.rows[0].last_visit,points:balance.rows[0].points,rewards:rewards.rows,redemptions:redemptions.rows,plans:plans.rows,memberships:memberships.rows});
  });
  app.post('/api/club/redemptions',...client,async(req,res)=>{
   const {rewardId,requestKey}=req.body||{},id=req.user.client_id;
