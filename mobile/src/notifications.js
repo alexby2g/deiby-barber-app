@@ -17,7 +17,7 @@ export function reminderPlan(rows,now=Date.now()){
  const result=[];let id=710000;
  for(const row of rows){const start=Date.parse(row.starts_at);if(!Number.isFinite(start))continue;
  for(const minutes of [1440,120,30]){const at=start-minutes*60000;if(at<=now)continue;
- result.push({id:id++,title:'Deiby Barber · Recordatorio',body:'Tienes una cita programada. Consulta tu agenda para verificar el horario vigente.',schedule:{at:new Date(at),allowWhileIdle:true},channelId,extra:{dbReminder:true}});}
+ result.push({id:id++,title:'Deiby Barber · Recordatorio',body:'Tienes una cita programada. Consulta tu agenda para verificar el horario vigente.',schedule:{at:new Date(at),allowWhileIdle:true},channelId,extra:{dbReminder:true,key:'appointment:'+row.id+':'+Math.round(start/1000)+':'+minutes}});}
  }return result;
 }
 async function cancelLocal(){
@@ -34,6 +34,7 @@ async function syncInternal(s,g){
  await cancelLocal();
  if(g!==generation)return;
  if(notifications.length)await LocalNotifications.schedule({notifications});
+ if(g===generation&&registeredToken)await call(s,'local-plan','POST',{token:registeredToken,keys:notifications.map(n=>n.extra.key)});
 }
 export function syncReminders(){const s=session,g=generation;return queue(()=>syncInternal(s,g));}
 async function init(){
@@ -41,7 +42,7 @@ async function init(){
  await LocalNotifications.createChannel({id:channelId,name:'Recordatorios de citas',description:'Avisos de citas de Deiby Barber',importance:4,vibration:true,visibility:0});
  await PushNotifications.addListener('registration',async ({value})=>{
   const s=session,g=generation;if(!s||!enabled)return;
-  try{await call(s,'device','POST',{token:value});if(g!==generation){await call(s,'disable','POST',{token:value}).catch(()=>{});return;}registeredToken=value;message('Notificaciones push registradas en este dispositivo.');}catch{message('No se pudo registrar el dispositivo en el servidor.');}
+  try{await call(s,'device','POST',{token:value});if(g!==generation){await call(s,'disable','POST',{token:value}).catch(()=>{});return;}registeredToken=value;void syncReminders().catch(()=>{});message('Notificaciones push registradas en este dispositivo.');}catch{message('No se pudo registrar el dispositivo en el servidor.');}
  });
  await PushNotifications.addListener('registrationError',()=>message('Firebase no pudo registrar este dispositivo.'));
  await PushNotifications.addListener('pushNotificationReceived',()=>{void syncReminders().catch(()=>{});});
