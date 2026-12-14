@@ -34,7 +34,7 @@ async function syncInternal(s,g){
  await cancelLocal();
  if(g!==generation)return;
  if(notifications.length)await LocalNotifications.schedule({notifications});
- if(g===generation&&registeredToken)await call(s,'local-plan','POST',{token:registeredToken,keys:notifications.map(n=>n.extra.key)});
+ if(g===generation&&registeredToken){const exact=await LocalNotifications.checkExactNotificationSetting().catch(()=>({exact_alarm:'denied'}));const pending=await LocalNotifications.getPending();const ids=new Set(pending.notifications.map(x=>x.id));await call(s,'local-plan','POST',{token:registeredToken,keys:exact.exact_alarm==='granted'?notifications.filter(n=>ids.has(n.id)).map(n=>n.extra.key):[]});}
 }
 export function syncReminders(){const s=session,g=generation;return queue(()=>syncInternal(s,g));}
 async function init(){
@@ -77,7 +77,24 @@ export async function disableNotifications(){
  if(s&&t)await call(s,'disable','POST',{token:t}).catch(()=>{});
  registeredToken=null;
  await Preferences.remove({key:'db_notifications_profile'});
- await queue(async()=>{await cancelLocal();await PushNotifications.unregister().catch(()=>{});});
+ await queue(async()=>{await cancelLocal();await LocalNotifications.cancel({notifications:[{id:711010}]}).catch(()=>{});await PushNotifications.unregister().catch(()=>{});});
 }
 export function clearNotificationSession(){if(!android)return;void disableNotifications().catch(()=>{});session=null;}
 export function notificationStatus(){return {android,enabled,registered:!!registeredToken};}
+
+export async function notificationPermissions(){
+ if(!android)return {receive:'unavailable',exact:'unavailable',registered:false};
+ const [p,e]=await Promise.all([PushNotifications.checkPermissions(),LocalNotifications.checkExactNotificationSetting().catch(()=>({exact_alarm:'denied'}))]);
+ return {receive:p.receive,exact:e.exact_alarm||'denied',registered:!!registeredToken};
+}
+export async function configureExactAlarms(){
+ if(!android)throw Error('Disponible solo en Android');
+ await LocalNotifications.changeExactNotificationSetting();
+ return 'Activa Alarmas y recordatorios si Android lo ofrece; vuelve a la app para sincronizar.';
+}
+export async function localTest(){
+ if(!android)throw Error('Disponible solo en Android');
+ const permission=await LocalNotifications.checkPermissions();if(permission.display!=='granted')throw Error('Primero concede permiso de notificaciones.');
+ await LocalNotifications.schedule({notifications:[{id:711010,title:'Deiby Barber · Prueba local',body:'Tu teléfono puede mostrar recordatorios de citas.',schedule:{at:new Date(Date.now()+20000),allowWhileIdle:true},channelId}]});
+ return 'Prueba programada para dentro de 20 segundos. Puedes cerrar la app o bloquear la pantalla.';
+}
