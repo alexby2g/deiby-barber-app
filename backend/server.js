@@ -92,7 +92,7 @@ app.post('/api/auth/login',async(req,res)=>{
  await pool.query("INSERT INTO auth_sessions(token_hash,profile_id,expires_at) VALUES($1,$2,now()+interval '8 hours')",[digest(token),account.id]);
  res.json({token,expiresIn:28800,user:{id:account.id,role:account.role,name:account.display_name}});
 });
-app.post('/api/auth/logout',auth,async(req,res)=>{await pool.query('DELETE FROM auth_sessions WHERE token_hash=$1',[req.tokenHash]);res.status(204).end();});
+app.post('/api/auth/logout',auth,async(req,res)=>{await tx(async db=>{await db.query('UPDATE push_devices SET enabled=false,updated_at=now() WHERE session_hash=$1 AND profile_id=$2',[req.tokenHash,req.user.id]);await db.query('DELETE FROM auth_sessions WHERE token_hash=$1',[req.tokenHash]);});res.status(204).end();});
 app.get('/api/me',auth,(req,res)=>res.json({id:req.user.id,role:req.user.role,name:req.user.display_name,clientId:req.user.client_id,barberId:req.user.barber_id}));
 app.post('/api/admin/accounts',auth,allow('admin'),async(req,res)=>{
  const {name,password,role}=req.body||{};const email=emailOf(req.body?.email);
@@ -173,6 +173,7 @@ require('./analytics').register(app,{pool,auth,allow,fail});
 require('./calendar').register(app,{pool,tx,auth,allow,fail,uuid});
 require('./connect').register(app,{pool,auth,allow,fail,uuid});
 require('./pay').register(app,{pool,tx,auth,allow,fail,uuid,express});
+require('./push').register(app,{pool,auth,allow,fail});
 app.use('/alpha', express.static(require('node:path').join(__dirname,'public'), {setHeaders:res=>{res.setHeader('Cache-Control','no-store');res.setHeader('X-Robots-Tag','noindex, nofollow');}}));
 app.use((req,res)=>res.status(404).json({error:'Ruta no encontrada'}));
 app.use((e,req,res,next)=>{
@@ -184,7 +185,7 @@ app.use((e,req,res,next)=>{
  res.status(status).json({error:status===500?'Error interno':e.message});
 });
 async function start(){
- await pool.query("SELECT 1 FROM schema_migrations WHERE version='008_pay'").then(r=>{if(!r.rowCount)throw new Error('Required migration missing');});
+ await pool.query("SELECT 1 FROM schema_migrations WHERE version='009_push_devices'").then(r=>{if(!r.rowCount)throw new Error('Required migration missing');});
  await bootstrap();
  const server=app.listen(Number(env.PORT)||10000,'0.0.0.0',()=>{console.log('Deiby API ready');void mediaService.probe().then(r=>console.log('R2 connectivity:',r.status)).catch(()=>console.warn('R2 connectivity: unavailable'));});
  process.once('SIGTERM',()=>server.close(()=>pool.end().then(()=>process.exit(0))));
