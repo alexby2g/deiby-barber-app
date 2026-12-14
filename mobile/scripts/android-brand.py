@@ -45,8 +45,8 @@ def generate():
     # Set Android version metadata for this alpha build, keeping application ID.
     gradle = ANDROID / "build.gradle"
     content = gradle.read_text(encoding="utf-8")
-    content, n1 = re.subn(r'(?m)^(\s*versionCode\s+)\d+', r'\g<1>25', content)
-    content, n2 = re.subn(r'(?m)^(\s*versionName\s+)"[^"]+"', r'\g<1>"2.5.0-alpha.1"', content)
+    content, n1 = re.subn(r'(?m)^(\s*versionCode\s+)\d+', r'\g<1>26', content)
+    content, n2 = re.subn(r'(?m)^(\s*versionName\s+)"[^"]+"', r'\g<1>"2.6.0-alpha.1"', content)
     if (n1,n2) != (1,1):
         raise ValueError("Unexpected Android version metadata")
     gradle.write_text(content, encoding="utf-8")
