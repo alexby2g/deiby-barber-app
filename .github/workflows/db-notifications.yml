@@ -1,0 +1,42 @@
+name: DB Smart Notifications
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/db-notifications.yml'
+permissions:
+  id-token: write
+  contents: read
+concurrency:
+  group: db-notifications-main
+  cancel-in-progress: false
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Dispatch due notifications through Render
+        shell: bash
+        run: |
+          node --input-type=module <<'JS'
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+          const url=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
+          url.searchParams.set('audience','deiby-barber-notification-scheduler');
+          for(let i=0;i<3;i++){
+            try{
+              const id=await fetch(url,{headers:{Authorization:'Bearer '+process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN},signal:AbortSignal.timeout(15000)});
+              if(!id.ok)throw Error('OIDC '+id.status);
+              const {value}=await id.json();
+              const r=await fetch('https://deiby-barber-app.onrender.com/api/internal/push/run',{method:'POST',headers:{Authorization:'Bearer '+value},signal:AbortSignal.timeout(180000),redirect:'error'});
+              if(!r.ok)throw Error('Scheduler HTTP '+r.status);
+              const x=await r.json();
+              if(typeof x.sent!=='number')throw Error('Invalid scheduler response');
+              console.log(JSON.stringify({sent:x.sent,retry:x.retry,failed:x.failed,skipped:x.skipped,busy:!!x.busy}));
+              process.exit(0);
+            }catch(e){console.log('Scheduler attempt '+(i+1)+' unsuccessful: '+e.message);if(i<2)await sleep(20000);}
+          }
+          process.exit(1);
+          JS
