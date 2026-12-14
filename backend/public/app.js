@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 let token=null,user=null,page='home',revision=0;
 const roles={client:'DB CLIENT',barber:'DB PRO',admin:'DB BUSINESS'};
-const menus={client:[['home','Inicio'],['book','Reservar'],['agenda','Mis citas'],['calendar','Calendario'],['club','Club DB'],['store','Tienda'],['gaming','Gaming'],['media','Galería'],['connect','Notificaciones'],['pay','Pagos']],barber:[['home','Resumen'],['agenda','Mi agenda'],['calendar','Calendario'],['commissions','Comisiones'],['media','Galería'],['connect','Notificaciones']],admin:[['home','Resumen'],['agenda','Reservas'],['calendar','Calendario'],['accounts','Usuarios'],['services','Servicios'],['hours','Horarios'],['cash','Caja'],['commissions','Comisiones'],['store','Tienda'],['gaming','Gaming'],['media','Multimedia'],['settings','Personalización'],['club','Club DB'],['analytics','Analytics'],['connect','DB Connect'],['pay','DB Pay']]};
+const menus={client:[['home','Inicio'],['book','Reservar'],['agenda','Mis citas'],['calendar','Calendario'],['club','Club DB'],['experience','Mi tarjeta'],['store','Tienda'],['gaming','Gaming'],['media','Galería'],['connect','Notificaciones'],['pay','Pagos']],barber:[['home','Resumen'],['agenda','Mi agenda'],['calendar','Calendario'],['commissions','Comisiones'],['experience','Identificar cliente'],['media','Galería'],['connect','Notificaciones']],admin:[['home','Resumen'],['agenda','Reservas'],['calendar','Calendario'],['accounts','Usuarios'],['services','Servicios'],['hours','Horarios'],['cash','Caja'],['commissions','Comisiones'],['store','Tienda'],['gaming','Gaming'],['media','Multimedia'],['settings','Personalización'],['club','Club DB'],['experience','Fidelización'],['analytics','Analytics'],['connect','DB Connect'],['pay','DB Pay']]};
 const states={pending:'Pendiente',confirmed:'Confirmada',completed:'Completada',cancelled:'Cancelada',no_show:'No asistió',delivered:'Entregado'};
 const money=v=>'Bs '+Number(v||0).toFixed(2);
 const time=v=>new Date(v).toLocaleString('es-BO',{timeZone:'America/La_Paz'});
@@ -211,6 +211,38 @@ async function pay(){
  h.append(node('small','Validar un comprobante no crea un segundo ingreso de caja. La caja continúa registrando el servicio al completarlo. No se realizan transferencias, conciliación automática ni reembolsos.'));
  wrap.append(grid(p,h));return wrap;
 }
-const views={home,agenda,book,accounts,services,hours,cash,commissions,club,store,gaming,media,settings,analytics,calendar,connect,pay};
+async function experience(){
+ const role=user.role,wrap=node('div');
+ if(role==='client'){
+  const x=await api('/experience'),card=panel('Mi tarjeta digital'),inv=panel('Invita a un amigo'),coupons=panel('Mis cupones');
+  card.append(node('p','Presenta este QR al personal de la barbería. No es un QR de pago.'),node('p',x.code,'identity-code'));
+  const img=node('img',undefined,'identity-qr');img.alt='QR de identificación Club DB';card.append(img);
+  const current=token,n=revision;
+  void fetch('/api/experience/qr',{headers:{Authorization:'Bearer '+current},cache:'no-store'}).then(r=>{if(!r.ok)throw Error('QR no disponible');return r.blob();}).then(b=>{if(current!==token||n!==revision)return;const u=URL.createObjectURL(b);mediaUrls.add(u);img.src=u;}).catch(()=>img.remove());
+  actions(card,action('Copiar código',async()=>{await navigator.clipboard.writeText(x.code);notice('Código copiado.');}));
+  inv.append(node('p',x.config.active?'Beneficio para cada participante: '+x.config.benefit:'El programa de referidos todavía no está habilitado.'),node('p',x.counts.invited+' invitados · '+x.counts.qualified+' referidos con servicio completado'));
+  if(x.config.active)actions(inv,action('Compartir invitación',async()=>{const msg='Únete a Club DB de Deiby Barber. Usa mi código de referido: '+x.code;if(navigator.share)await navigator.share({text:msg});else{await navigator.clipboard.writeText(msg);notice('Invitación copiada.');}}));
+  if(x.canJoin)form(inv,[field('code','Código de quien te invitó','text',{minLength:32,maxLength:38})],'Registrar referido',d=>api('/experience/referral','POST',d));
+  if(x.referral)inv.append(node('p',x.referral.qualified_at?'Referido completado. Revisa tus cupones.':'Referido registrado. Completa tu primer servicio para recibir el beneficio.'));
+  empty(coupons,x.coupons,'Aún no tienes cupones.');for(const y of x.coupons){const available=!y.used_at&&new Date(y.expires_at)>new Date(),e=entry(coupons,y.benefit,'Vence '+time(y.expires_at),y.used_at?'Utilizado':available?'Disponible':'Vencido');if(available){e.append(node('p',y.code,'identity-code'));actions(e,action('Copiar cupón',async()=>{await navigator.clipboard.writeText(y.code);notice('Cupón copiado.');}));}}
+  coupons.append(node('small','Presenta tu tarjeta y cupón al administrador. Los beneficios se aplican manualmente; no alteran automáticamente el precio de una cita.'));
+  wrap.append(card,inv,coupons);return wrap;
+ }
+ const lookup=panel('Identificar cliente');
+ const lf=node('form'),lc=field('code','Código leído del QR','text',{minLength:32,maxLength:38}),lb=node('button','Consultar cliente','primary'),result=node('div');lf.append(lc,lb);lookup.append(lf,result);
+ lf.addEventListener('submit',async e=>{e.preventDefault();lb.disabled=true;result.replaceChildren();try{const x=await api('/experience/lookup','POST',Object.fromEntries(new FormData(lf)));entry(result,x.name,x.visits+' visitas completadas');}catch(e){notice(e.message);}finally{lb.disabled=false;}});
+ lookup.append(node('small','Escanea el QR con un lector de cámara del teléfono y pega el código aquí. El QR no registra visitas automáticamente.'));
+ wrap.append(lookup);if(role!=='admin')return wrap;
+ const [x,cl]=await Promise.all([api('/admin/experience'),api('/admin/club')]),cfg=panel('Programa de referidos'),issue=panel('Emitir cupón'),redeem=panel('Validar cupón'),history=panel('Cupones emitidos');
+ cfg.append(node('p',x.counts.invited+' registrados · '+x.counts.qualified+' completados'));
+ form(cfg,[select('active','Estado',x.config.active?[[true,'Activo'],[false,'Desactivado']]:[[false,'Desactivado'],[true,'Activo']]),field('benefit','Beneficio para cada participante','text',{value:x.config.benefit,maxLength:240,required:false}),field('days','Vigencia en días','number',{value:x.config.validity_days,min:1,max:90,step:1})],'Guardar programa',d=>api('/admin/experience/config','PATCH',{active:d.active==='true',benefit:d.benefit,days:Number(d.days)}));
+ cfg.append(node('small','Cada referido válido genera un cupón para ambas personas tras el primer servicio completado. Los beneficios ya prometidos conservan su configuración original.'));
+ if(cl.clients.length)form(issue,[select('clientId','Cliente',cl.clients.map(y=>[y.id,y.name])),field('benefit','Beneficio','text',{minLength:2,maxLength:240}),field('days','Vigencia','number',{value:30,min:1,max:90,step:1})],'Emitir cupón',d=>api('/admin/experience/coupons','POST',{...d,days:Number(d.days)}));else issue.append(node('p','No hay clientes activos.'));
+ form(redeem,[field('identity','Código de tarjeta del cliente','text',{minLength:32,maxLength:38}),field('code','Código del cupón','text',{minLength:32,maxLength:42})],'Registrar uso',async d=>{if(!confirm('¿Confirmas que el beneficio fue entregado al titular?'))throw Error('Operación cancelada');await api('/admin/experience/coupons/redeem','POST',d);});
+ redeem.append(node('small','No genera descuentos contables automáticos. Confirma la entrega real antes del canje.'));
+ empty(history,x.coupons);for(const y of x.coupons)entry(history,y.client+' · '+y.benefit,'Vence '+time(y.expires_at),y.used_at?'Utilizado':new Date(y.expires_at)>new Date()?'Disponible':'Vencido');
+ wrap.append(grid(cfg,issue,redeem,history));return wrap;
+}
+const views={home,agenda,book,accounts,services,hours,cash,commissions,club,store,gaming,media,settings,analytics,calendar,connect,pay,experience};
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');b.disabled=true;notice('Conectando...');try{const d=await api('/auth/login','POST',Object.fromEntries(new FormData(f)));token=d.token;f.reset();user=await api('/me');applyBrand(await api('/settings'));page='home';$('login').hidden=true;$('dashboard').hidden=false;$('role').textContent=roles[user.role];$('welcome').textContent='Hola, '+user.name;notice('');await refresh();}catch(err){clearSession();notice(err.message);}finally{b.disabled=false;}});
 $('logout').addEventListener('click',async()=>{try{await api('/auth/logout');notice('Sesión cerrada.');}catch(e){notice('Sesión local cerrada. No se pudo confirmar revocación en el servidor.');}finally{clearSession();}});
