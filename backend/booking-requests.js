@@ -28,7 +28,7 @@ function register(app,{pool,tx,auth,allow,fail,uuid}){
  async function checkSlot(db,r,barberId,serviceId,start){
   if(!start||start.getTime()<=Date.now())throw fail(409,'El turno ya pasó');
   await db.query('SELECT id FROM clients WHERE id=$1 FOR UPDATE',[r.client_id]);
-  const {rows:[service]}=await db.query('SELECT price,duration_minutes FROM services WHERE id=$1 AND active FOR SHARE',[serviceId]);if(!service)throw fail(404,'Servicio no disponible');
+  const {rows:[service]}=await db.query('SELECT name,price,duration_minutes FROM services WHERE id=$1 AND active FOR SHARE',[serviceId]);if(!service)throw fail(404,'Servicio no disponible');
   const end=new Date(start.getTime()+service.duration_minutes*60000);
   if(!(await db.query("SELECT 1 FROM barber_hours h JOIN barbers b ON b.id=h.barber_id AND b.active WHERE h.barber_id=$1 AND h.weekday=extract(dow FROM $2::timestamptz AT TIME ZONE 'America/La_Paz') AND ($2::timestamptz AT TIME ZONE 'America/La_Paz')::date=($3::timestamptz AT TIME ZONE 'America/La_Paz')::date AND h.opens_at<=($2::timestamptz AT TIME ZONE 'America/La_Paz')::time AND h.closes_at>=($3::timestamptz AT TIME ZONE 'America/La_Paz')::time LIMIT 1",[barberId,start,end])).rowCount)throw fail(409,'Fuera del horario del barbero. Selecciona otro turno.');
   if((await db.query("SELECT 1 FROM appointments WHERE client_id=$1 AND status IN ('pending','confirmed') AND starts_at<$3 AND ends_at>$2 LIMIT 1",[r.client_id,start,end])).rowCount)throw fail(409,'El cliente ya tiene una cita en ese horario');
@@ -46,7 +46,7 @@ function register(app,{pool,tx,auth,allow,fail,uuid}){
   const result=await tx(async db=>{const r=await lockedRequest(db,id);staffChoice(req,r,barberId);
    if(r.proposal_version)throw fail(409,'El cliente debe responder a la propuesta');
    if(start.getTime()!==new Date(r.preferred_at).getTime()||(r.preferred_barber_id&&r.preferred_barber_id!==barberId))throw fail(409,'Envía una propuesta para cambiar el turno o profesional');
-   return createBooking(db,r,barberId,serviceId,start,await checkSlot(db,r,barberId,serviceId,start));
+   const slot=await checkSlot(db,r,barberId,serviceId,start);if(slot.service.name.trim().toLowerCase()!==r.service_text.trim().toLowerCase())throw fail(409,'Envía una propuesta para confirmar el servicio y precio');return createBooking(db,r,barberId,serviceId,start,slot);
   });res.status(201).json(result);
  });
  app.post('/api/admin/booking-requests/:id/propose',...staff,async(req,res)=>{
