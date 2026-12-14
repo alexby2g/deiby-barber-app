@@ -4,6 +4,7 @@ const assert=require('node:assert/strict');
 const business=require('../business');
 const settings=require('../settings');
 const club=require('../club');
+const analytics=require('../analytics');
 const {register,signature,LIMIT}=require('../media');
 function harness(){
  const routes=new Map();const app={};for(const m of ['get','post','patch'])app[m]=(p,...h)=>routes.set(m+' '+p,h);
@@ -13,10 +14,10 @@ function harness(){
  const uuid=x=>typeof x==='string'&&/^[0-9a-f-]{36}$/i.test(x);
  const pool={query:async()=>({rows:[],rowCount:0})};
  const opts={pool,tx:fn=>fn(pool),auth,allow,fail,uuid,nameOK:x=>typeof x==='string'&&x.length>1,express:{raw:()=> (req,res,next)=>next()},env:{}};
- business(app,opts);register(app,opts);settings.register(app,opts);club.register(app,opts);return routes;
+ business(app,opts);register(app,opts);settings.register(app,opts);club.register(app,opts);analytics.register(app,opts);return routes;
 }
 async function request(routes,key,req){const res={status(n){this.code=n;return this},json(d){this.data=d;return this}};const h=routes.get(key);assert.ok(h);let i=0;async function next(e){if(e)throw e;const fn=h[i++];if(fn)return fn(req,res,next);}await next();return res;}
-test('all business and media routes require authentication',async()=>{const r=harness();assert.equal(r.size,38);for(const k of r.keys())await assert.rejects(request(r,k,{}),{status:401});});
+test('all business and media routes require authentication',async()=>{const r=harness();assert.equal(r.size,40);for(const k of r.keys())await assert.rejects(request(r,k,{}),{status:401});});
 test('client cannot use administrative finance, accounts or media uploads',async()=>{const r=harness();for(const k of ['get /api/admin/accounts','post /api/admin/cash/expenses','post /api/admin/media','patch /api/admin/media/:id','patch /api/orders/:id/status'])await assert.rejects(request(r,k,{user:{role:'client'}}),{status:403});});
 test('barber cannot access client purchasing or admin inventory',async()=>{const r=harness();for(const k of ['post /api/orders','post /api/admin/products','get /api/admin/cash/movements'])await assert.rejects(request(r,k,{user:{role:'barber'}}),{status:403});});
 test('availability rejects invalid ids',async()=>{await assert.rejects(request(harness(),'get /api/availability',{user:{role:'client'},query:{barberId:'bad',serviceId:'bad',date:'2026-12-31'}}),{status:400});});
@@ -37,4 +38,18 @@ test('insufficient points cannot debit the ledger',async()=>{
  club.register(app,{pool:db,tx:fn=>fn(db),auth:(q,s,n)=>n(),allow:()=> (q,s,n)=>n(),fail:(status,msg)=>Object.assign(new Error(msg),{status}),uuid:x=>typeof x==='string'&&x.length===36});
  await assert.rejects(request(routes,'post /api/club/redemptions',{user:{role:'client',client_id:id},body:{rewardId,requestKey}}),{status:409});
  assert.equal(queries.some(q=>/INSERT|UPDATE loyalty_entries/.test(q)),false);
+});
+
+test('analytics reports and exports are admin only',async()=>{const r=harness();for(const role of ['client','barber'])for(const k of ['get /api/admin/analytics','get /api/admin/analytics/export'])await assert.rejects(request(r,k,{user:{role}}),{status:403});});
+test('analytics rejects invalid and excessive date ranges',async()=>{
+ const r=harness();for(const query of [{from:'2026-02-30',to:'2026-03-02'},{from:'2026-12-13',to:'2026-12-01'},{from:'2025-01-01',to:'2026-12-13'}])await assert.rejects(request(r,'get /api/admin/analytics',{user:{role:'admin'},query}),{status:400});
+ assert.equal(analytics.parseRange({from:'2026-12-01',to:'2026-12-13'}).days,13);
+ await assert.rejects(request(r,'get /api/admin/analytics/export',{user:{role:'admin'},query:{from:'2026-12-01',to:'2026-12-13',format:'exe'}}),{status:400});
+});
+test('analytics generates real PDF and XLSX buffers with numeric cells',async()=>{
+ const r={period:{from:'2026-12-01',to:'2026-12-01',days:1},summary:{income:100,expense:25,balance:75,commission:10,total:1,completed:1,confirmed:0,pending:0,cancelled:0,no_show:0},daily:[{day:'2026-12-01',income:'100.00',expense:'25.00'}],sources:[{source:'Servicios',total:'100'}],staff:[],services:[],movements:[{moment:'2026-12-01 10:00',direction:'income',description:'=1+1',amount:'100'}],movementsTruncated:false};
+ const p=await analytics.pdf(r),x=await analytics.xlsx(r);assert.equal(p.subarray(0,5).toString(),'%PDF-');assert.equal(x.subarray(0,2).toString(),'PK');
+ const ExcelJS=require('exceljs'),w=new ExcelJS.Workbook();await w.xlsx.load(x);
+ assert.equal(w.getWorksheet('Caja diaria').getCell('B2').value,100);
+ assert.equal(w.getWorksheet('Movimientos').getCell('C2').value,'=1+1');
 });
