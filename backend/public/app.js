@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 let token=null,user=null,page='home',revision=0;
 const roles={client:'DB CLIENT',barber:'DB PRO',admin:'DB BUSINESS'};
-const menus={client:[['home','Inicio'],['book','Reservar'],['agenda','Mis citas'],['club','Club DB'],['store','Tienda'],['gaming','Gaming'],['media','Galería']],barber:[['home','Resumen'],['agenda','Mi agenda'],['commissions','Comisiones'],['media','Galería']],admin:[['home','Resumen'],['agenda','Reservas'],['accounts','Usuarios'],['services','Servicios'],['hours','Horarios'],['cash','Caja'],['commissions','Comisiones'],['store','Tienda'],['gaming','Gaming'],['media','Multimedia'],['settings','Personalización'],['club','Club DB']]};
+const menus={client:[['home','Inicio'],['book','Reservar'],['agenda','Mis citas'],['club','Club DB'],['store','Tienda'],['gaming','Gaming'],['media','Galería']],barber:[['home','Resumen'],['agenda','Mi agenda'],['commissions','Comisiones'],['media','Galería']],admin:[['home','Resumen'],['agenda','Reservas'],['accounts','Usuarios'],['services','Servicios'],['hours','Horarios'],['cash','Caja'],['commissions','Comisiones'],['store','Tienda'],['gaming','Gaming'],['media','Multimedia'],['settings','Personalización'],['club','Club DB'],['analytics','Analytics']]};
 const states={pending:'Pendiente',confirmed:'Confirmada',completed:'Completada',cancelled:'Cancelada',no_show:'No asistió',delivered:'Entregado'};
 const money=v=>'Bs '+Number(v||0).toFixed(2);
 const time=v=>new Date(v).toLocaleString('es-BO',{timeZone:'America/La_Paz'});
@@ -10,7 +10,7 @@ const dateLocal=()=>new Date().toLocaleDateString('sv-SE',{timeZone:'America/La_
 const daynames=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
 function node(tag,content,cls){const el=document.createElement(tag);if(content!==undefined)el.textContent=content;if(cls)el.className=cls;return el;}
 function notice(s){$('notice').textContent=s||'';}
-function clearSession(){applyBrand({brand_name:'DEIBY BARBER',tagline:'DIGITAL EXPERIENCE',accent:'red'});releaseMedia();revision++;token=null;user=null;page='home';$('workspace').replaceChildren();$('nav').replaceChildren();$('dashboard').hidden=true;$('login').hidden=false;}
+function clearSession(){analyticsRange=null;applyBrand({brand_name:'DEIBY BARBER',tagline:'DIGITAL EXPERIENCE',accent:'red'});releaseMedia();revision++;token=null;user=null;page='home';$('workspace').replaceChildren();$('nav').replaceChildren();$('dashboard').hidden=true;$('login').hidden=false;}
 async function api(path,method='GET',body){const headers={},current=token;if(current)headers.Authorization='Bearer '+current;if(body!==undefined)headers['Content-Type']='application/json';const r=await fetch('/api'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});if(r.status===204)return null;const data=await r.json().catch(()=>({}));if(!r.ok){if(r.status===401&&current&&current===token)clearSession();throw new Error(data.error||'No se pudo completar la operación.');}return data;}
 function field(name,label,type='text',extra={}){const l=node('label',label);const i=node('input');i.name=name;i.type=type;i.required=true;Object.assign(i,extra);l.append(i);return l;}
 function select(name,label,options){const l=node('label',label);const s=node('select');s.name=name;s.required=true;for(const [v,t] of options){const o=node('option',t);o.value=v;s.append(o);}l.append(s);return l;}
@@ -97,6 +97,26 @@ async function settings(){
  form(p,[field('brandName','Nombre de marca','text',{value:s.brand_name,minLength:2,maxLength:60}),field('tagline','Eslogan','text',{value:s.tagline,minLength:2,maxLength:100}),field('welcomeText','Mensaje de bienvenida','text',{value:s.welcome_text,minLength:2,maxLength:240}),accent,phone,address,banner],'Guardar personalización',async d=>{await api('/admin/settings','PATCH',{...d,bannerMediaId:d.bannerMediaId||null});applyBrand(await api('/settings'));});
  p.append(node('small','Los cambios se aplican al sistema empresarial. Para seleccionar una portada, sube una imagen en Multimedia. La demo pública permanece independiente.'));return p;
 }
-const views={home,agenda,book,accounts,services,hours,cash,commissions,club,store,gaming,media,settings};
+let analyticsRange=null;
+async function analytics(){
+ const today=dateLocal();if(!analyticsRange)analyticsRange={from:today.slice(0,7)+'-01',to:today};
+ const params=new URLSearchParams(analyticsRange),data=await api('/admin/analytics?'+params),s=data.summary,wrap=node('div'),p=panel('DB Analytics · Reporte de gestión');
+ const from=field('from','Desde','date',{value:analyticsRange.from}),to=field('to','Hasta','date',{value:analyticsRange.to});
+ const filters=node('form',undefined,'filters');const submit=node('button','Consultar','primary');filters.append(from,to,submit);
+ filters.addEventListener('submit',async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(filters));if(d.from>d.to||((Date.parse(d.to)-Date.parse(d.from))/86400000+1)>366){notice('Selecciona un periodo válido de hasta 366 días.');return;}analyticsRange=d;await refresh();});p.append(filters);
+ async function download(format){const q=new URLSearchParams({...analyticsRange,format}),current=token;const r=await fetch('/api/admin/analytics/export?'+q,{headers:{Authorization:'Bearer '+current},cache:'no-store'});if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(e.error||'No se pudo generar el reporte.');}const blob=await r.blob();if(current!==token)return;const url=URL.createObjectURL(blob),a=node('a');a.href=url;a.download='DB-Analytics-'+analyticsRange.from+'-'+analyticsRange.to+'.'+format;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);notice('Reporte generado.');}
+ actions(p,action('Descargar PDF',()=>download('pdf'),true),action('Descargar Excel',()=>download('xlsx')));wrap.append(p);
+ const m=node('div',undefined,'metrics');m.append(metric('Ingresos',money(s.income)),metric('Egresos',money(s.expense)),metric('Saldo de movimientos',money(s.balance)),metric('Comisiones devengadas',money(s.commission)),metric('Citas programadas',s.total),metric('Completadas',s.completed));wrap.append(m);
+ const daily=panel('Flujo de caja diario'),chart=node('div',undefined,'analytics-chart');const grouped=new Map();for(const x of data.daily){const key=data.daily.length>31?x.day.slice(0,7):x.day;const y=grouped.get(key)||{income:0,expense:0};y.income+=Number(x.income);y.expense+=Number(x.expense);grouped.set(key,y);}const max=Math.max(1,...[...grouped.values()].flatMap(x=>[x.income,x.expense]));
+ daily.append(node('p',data.daily.length>31?'Agrupado por mes · verde: ingresos · rojo: egresos':'Verde: ingresos · rojo: egresos'));
+ for(const [day,v] of grouped){const line=node('div',undefined,'chart-line'),bars=node('div',undefined,'chart-bars');for(const k of ['income','expense']){const track=node('div',undefined,'chart-track'),bar=node('progress',undefined,'chart-bar '+k);bar.max=max;bar.value=v[k];bar.setAttribute('aria-label',k==='income'?'Ingresos':'Egresos');track.append(bar,node('span',money(v[k])));bars.append(track);}line.append(node('span',day),bars);chart.append(line);}daily.append(chart);
+ const ap=panel('Estado de las citas');for(const k of ['completed','confirmed','pending','cancelled','no_show'])entry(ap,states[k],String(s[k]));
+ const origins=panel('Origen de ingresos');empty(origins,data.sources);for(const x of data.sources)entry(origins,x.source,money(x.total));
+ const staff=panel('Rendimiento de barberos'),services=panel('Servicios más realizados');empty(staff,data.staff);empty(services,data.services);
+ for(const x of data.staff)entry(staff,x.name,x.completed+' cortes · Bruto '+money(x.gross)+' · Comisión '+money(x.commission));
+ for(const x of data.services)entry(services,x.name,x.completed+' completados · '+money(x.gross));
+ wrap.append(daily,grid(ap,origins,staff,services));wrap.append(node('small','Caja según fecha del movimiento. Citas según fecha programada y estado actual. Rendimiento y comisiones según fecha de finalización. El saldo no equivale a utilidad. Rankings: hasta 100 filas; Excel: hasta 2000 movimientos.'));return wrap;
+}
+const views={home,agenda,book,accounts,services,hours,cash,commissions,club,store,gaming,media,settings,analytics};
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');b.disabled=true;notice('Conectando...');try{const d=await api('/auth/login','POST',Object.fromEntries(new FormData(f)));token=d.token;f.reset();user=await api('/me');applyBrand(await api('/settings'));page='home';$('login').hidden=true;$('dashboard').hidden=false;$('role').textContent=roles[user.role];$('welcome').textContent='Hola, '+user.name;notice('');await refresh();}catch(err){clearSession();notice(err.message);}finally{b.disabled=false;}});
 $('logout').addEventListener('click',async()=>{try{await api('/auth/logout');notice('Sesión cerrada.');}catch(e){notice('Sesión local cerrada. No se pudo confirmar revocación en el servidor.');}finally{clearSession();}});
