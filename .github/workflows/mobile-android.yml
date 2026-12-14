@@ -52,13 +52,13 @@ jobs:
       - name: Prepare named APK and checksum
         run: |
           mkdir -p distribution
-          cp android/app/build/outputs/apk/debug/app-debug.apk distribution/Deiby-Barber-2.4-alpha.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk distribution/Deiby-Barber-2.5-alpha.apk
           cd distribution
-          sha256sum Deiby-Barber-2.4-alpha.apk > SHA256SUMS.txt
+          sha256sum Deiby-Barber-2.5-alpha.apk > SHA256SUMS.txt
       - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
-          name: Deiby-Barber-2.4-alpha-Android
+          name: Deiby-Barber-2.5-alpha-Android
           path: mobile/distribution/
           if-no-files-found: error
           retention-days: 30
