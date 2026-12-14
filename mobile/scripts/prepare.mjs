@@ -7,7 +7,7 @@ const source=resolve(root,'backend/public');
 const [html,js,css]=await Promise.all(['index.html','app.js','style.css'].map(f=>readFile(resolve(source,f),'utf8')));
 const body=html.match(/<body>([\s\S]*?)<\/body>/i)?.[1];
 if(!body||!body.includes('id="loginForm"')||!body.includes('id="workspace"')||/<script\b/i.test(body))throw Error('Legacy markup changed; review mobile adapter');
-const markup=body.replace(/1\.8 ALPHA/,'2.6 MOBILE ALPHA');
+const markup=body.replace(/1\.8 ALPHA/,'2.7 MOBILE ALPHA');
 let code=js.replace(/\bfetch\(/g,'apiFetch(');
 const old="const url=URL.createObjectURL(blob),a=node('a');a.href=url;a.download='DB-Analytics-'+analyticsRange.from+'-'+analyticsRange.to+'.'+format;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);notice('Reporte generado.');";
 const replacement="await saveReport(blob,'DB-Analytics-'+analyticsRange.from+'-'+analyticsRange.to+'.'+format);notice('Reporte generado.');";
