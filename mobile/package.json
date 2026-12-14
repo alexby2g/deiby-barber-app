@@ -1,6 +1,6 @@
 {
   "name": "deiby-barber-mobile",
-  "version": "2.0.0-alpha.1",
+  "version": "2.2.0-alpha.1",
   "private": true,
   "type": "module",
   "engines": {
@@ -26,7 +26,11 @@
     "@capacitor/ios": "^7.0.0",
     "@capacitor/filesystem": "^7.0.0",
     "@capacitor/share": "^7.0.0",
-    "@capacitor/browser": "^7.0.0"
+    "@capacitor/browser": "^7.0.0",
+    "@capacitor/push-notifications": "^7.0.0",
+    "@capacitor/local-notifications": "^7.0.0",
+    "@capacitor/app": "^7.0.0",
+    "@capacitor/preferences": "^7.0.0"
   },
   "devDependencies": {
     "vite": "^6.3.5",
