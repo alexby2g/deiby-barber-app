@@ -1,6 +1,6 @@
 'use strict';
 const {randomBytes,createHash}=require('node:crypto');
-const shortcutIds=['book','requests','agenda','calendar','club','experience','store','gaming','media','connect','pay'];
+const shortcutIds=['book','requests','agenda','calendar','club','experience','myStyle','store','gaming','media','connect','pay'];
 const inviteOf=x=>typeof x==='string'?x.trim().toUpperCase():'';
 const inviteOK=x=>/^[A-F0-9]{32}$/.test(x);
 const hash=x=>createHash('sha256').update(x).digest('hex');
