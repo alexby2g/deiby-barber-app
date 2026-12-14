@@ -5,7 +5,7 @@ const load=f=>readFile(new URL('../'+f,import.meta.url),'utf8');
 test('mobile packages the complete existing authenticated UI locally',async()=>{
  const [markup,js]=await Promise.all([load('src/generated/markup.html'),load('src/generated/legacy-app.js')]);
  for(const id of ['loginForm','dashboard','workspace','nav','logout','notice'])assert.ok(markup.includes('id="'+id+'"'));
- assert.ok(!/<script\b/i.test(markup));assert.ok(markup.includes('2.5 MOBILE ALPHA'));
+ assert.ok(!/<script\b/i.test(markup));assert.ok(markup.includes('2.6 MOBILE ALPHA'));
  for(const name of ['agenda','book','club','store','gaming','media','settings','analytics','calendar','connect','pay'])assert.match(js,new RegExp('async function '+name+'\\('));
  assert.ok(!/\bfetch\(/.test(js));assert.ok(js.includes('await saveReport(blob,'));
 });
@@ -24,3 +24,5 @@ test('Firebase configuration matches the Android package',async()=>{const f=JSON
 test('client loyalty card uses lifetime visits and actual rewards',async()=>{const s=await load('src/generated/legacy-app.js');assert.ok(s.includes('function loyaltyCard(x)'));assert.ok(s.includes('wrap.append(quick,loyaltyCard(c))'));assert.ok(s.includes('visits>=20'));assert.ok(s.includes('Number(r.points_cost)<=points'));});
 
 test('mobile includes booking requests, native image picker and visible permission tools',async()=>{const [js,photo,noti,pkg]=await Promise.all([load('src/generated/legacy-app.js'),load('src/photos.js'),load('src/notifications.js'),load('package.json')]);assert.ok(js.includes('async function requests()'));assert.ok(js.includes('chooseNativePhoto(input,source)'));assert.ok(js.includes('Probar alarma en 20 segundos'));assert.ok(photo.includes('Camera.getPhoto'));assert.ok(photo.includes('saveToGallery:false'));assert.ok(noti.includes('changeExactNotificationSetting'));assert.ok(JSON.parse(pkg).dependencies['@capacitor/camera']);});
+
+test('client onboarding and dynamic home use local supported views',async()=>{const js=await load('src/generated/legacy-app.js');assert.ok(js.includes('installClientRegistration()'));assert.ok(js.includes("api('/client-home')"));assert.ok(js.includes("api('/auth/register-client'"));assert.ok(js.includes('cfg.shortcuts.map'));});
