@@ -10,6 +10,7 @@ import {pushService} from './push.mjs';
 import {commerce} from './business.mjs';
 import {trustService} from './trust.mjs';
 import {growthService} from './growth.mjs';
+import {commercialService} from './commercial.mjs';
 const derive=promisify(scrypt);
 const hash=t=>createHash('sha256').update(t).digest('hex');
 const passwordHash=async(p,salt=randomBytes(16).toString('hex'))=>salt+':'+(await derive(p,salt,64)).toString('hex');
@@ -27,7 +28,7 @@ async function body(req,max=1100000){
 }
 const files={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/manifest.webmanifest':['manifest.webmanifest','application/manifest+json'],'/sw.js':['sw.js','text/javascript; charset=utf-8'],'/icon-192.png':['icon-192.png','image/png'],'/icon-512.png':['icon-512.png','image/png'],'/offline.html':['offline.html','text/html; charset=utf-8']};
 export async function makeServer({db,secure=process.env.NODE_ENV==='production',invite=process.env.BETA_INVITE||'',pushOptions}={}) {
- db??=await openDb();const market=marketplace(db),admin=administration(db),push=pushService(db,pushOptions),business=commerce(db,market),trust=trustService(db,admin),growth=growthService(db,market,business,admin);
+ db??=await openDb();const market=marketplace(db),admin=administration(db),push=pushService(db,pushOptions),business=commerce(db,market),trust=trustService(db,admin),growth=growthService(db,market,business,admin),commercial=commercialService(db,admin);
  const rates=new Map();
  function limit(key,max,ms){const now=Date.now();if(rates.size>5000)for(const [k,v] of rates)if(v.until<=now)rates.delete(k);if(rates.size>10000)rates.clear();let x=rates.get(key);if(!x||x.until<=now)x={count:0,until:now+ms};rates.set(key,x);if(++x.count>max)bad('Demasiados intentos, espera unos minutos.',429)}
  const rawSession=req=>(req.headers.cookie||'').match(/(?:^|;\s*)ry_session=([a-f0-9]{64})(?:;|$)/)?.[1];
@@ -44,8 +45,8 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
   const send=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))};
   try{
    const url=new URL(req.url,'http://local'),path=url.pathname,method=req.method;
-   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.8.0'});
-   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,pushPublicKey:push.publicKey,version:'0.8.0'});
+   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.9.0'});
+   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,pushPublicKey:push.publicKey,version:'0.9.0'});
    if(method==='GET'&&files[path]){const [f,type]=files[path];res.writeHead(200,{'Content-Type':type});return res.end(await readFile(new URL('./public/'+f,import.meta.url)))}
    if(method==='GET'&&path==='/api/listings')return send(await market.listings());
    if(method==='GET'&&path==='/api/businesses')return send(await business.directory());
@@ -89,6 +90,10 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
    if(method==='GET'&&path==='/api/push')return send(await push.status(tokenOf(req)));
    const edit=path.match(/^\/api\/listings\/([a-f0-9-]+)\/edit$/);
    if(method==='GET'&&edit)return send(await market.editable(u,edit[1]));
+   const memberCancel=path.match(/^\/api\/memberships\/([a-f0-9-]+)\/cancel$/);
+   const memberAdmin=path.match(/^\/api\/admin\/memberships\/([a-f0-9-]+)$/);
+   if(method==='GET'&&path==='/api/my-plan')return send(await commercial.mine(u));
+   if(method==='GET'&&path==='/api/advanced-stats')return send(await commercial.advanced(u,Number(url.searchParams.get('days')||30)));
    const preference=path.match(/^\/api\/preferences\/(favorite|follow)\/([a-f0-9-]+)$/);
    const promoListing=path.match(/^\/api\/listings\/([a-f0-9-]+)\/promotion$/);
    const promoCancel=path.match(/^\/api\/promotions\/([a-f0-9-]+)\/cancel$/);
@@ -105,7 +110,7 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
    if(method==='GET'&&path==='/api/my-stats')return send(await business.stats(u,Number(url.searchParams.get('days')||30)));
    if(method==='GET'&&path==='/api/mine')return send(await market.listings(u.id));
    if(method==='GET'&&path==='/api/orders')return send(await market.orders(u));
-   if(method==='GET'&&path==='/api/admin')return send({...await admin.overview(u),...await trust.adminQueue(u),...await growth.queue(u)});
+   if(method==='GET'&&path==='/api/admin')return send({...await admin.overview(u),...await trust.adminQueue(u),...await growth.queue(u),...await commercial.queue(u)});
    if(method==='GET'&&path==='/api/my-reputation'){const r=await market.reputation(u.id);return send({average:r.average,count:r.count})}
    if(method==='GET'&&path==='/api/notifications')return send(await market.notifications(u));
    const messages=path.match(/^\/api\/orders\/([a-f0-9-]+)\/messages$/);
@@ -124,6 +129,10 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
      });if(change)res.setHeader('Set-Cookie',sessionCookie('',0,secure));return send(result);
     }
     const notify=(result,status=200)=>{const {recipient,recipients=[],...data}=result;send(data,status);for(const id of new Set([recipient,...recipients].filter(Boolean)))push.send(id).catch(()=>console.warn('Notificación push no enviada.'))};
+    if(path==='/api/my-plan'){limit('membership:'+u.id,10,600000);return send(await commercial.request(u,b),201)}
+    if(memberCancel)return send(await commercial.cancel(u,memberCancel[1]));
+    if(memberAdmin)return send(await commercial.decide(u,memberAdmin[1],b));
+    if(path==='/api/admin/commercial-config')return send(await commercial.config(u,b));
     if(preference)return send(await growth.setPreference(u,preference[1],preference[2],b.enabled));
     if(promoListing){limit('promotion:'+u.id,15,600000);return send(await growth.request(u,promoListing[1],b.days),201)}
     if(promoCancel)return send(await growth.cancel(u,promoCancel[1]));

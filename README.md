@@ -70,3 +70,10 @@ Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunc
 - Conversaciones: contador privado de mensajes sin leer por pedido, confirmación de lectura hasta el último mensaje mostrado cuando el usuario llega al final del chat, acceso directo desde la notificación y actualización que conserva el desplazamiento. No se exponen confirmaciones de lectura a terceros.
 - Aplicar migrations/008.sql antes de desplegar. Agrega cuatro tablas e índices; conserva las cuentas, publicaciones y pedidos existentes.
 - Pendiente: APK firmada, dispositivo Android real, verificación de identidad y cobros/monetización efectiva.
+
+## Beta 0.9
+- Plan gratuito intacto. Negocio Plus como prueba gratuita de 30 días desde la aprobación, una sola prueba concedida por cuenta; exige perfil comercial público no suspendido, solicitud explícita y decisión administrativa. No hay renovación automática, cobro, tarjeta, QR ni deuda. Cancelar tras iniciarla consume la prueba. Si el perfil deja de estar público, las funciones Plus se bloquean sin extender el plazo.
+- Estadísticas Plus privadas por publicación: importe acordado y número de operaciones completadas, por 7, 30 o 90 días en Bolivia. Exportación CSV con campos neutralizados frente a fórmulas. No incluye clientes, conversación, direcciones, garantías ni cobros confirmados; el nombre es el nombre actual de la publicación. Las estadísticas generales gratuitas se mantienen.
+- Administración: tarifas editables exclusivamente de referencia (iniciales Bs 0 por 1 día, Bs 5 por 3, Bs 10 por 7 y Bs 49 por mes Plus); habilitar/pausar nuevos pilotos, revisar solicitudes y cancelar pruebas. Los destacados continúan gratis en beta. Escenario bruto hipotético según actividad registrada, sin facturación ni ingresos reales.
+- Aplicar migrations/009.sql antes de desplegar. Agrega tablas de configuración y membresías, conservando los registros existentes.
+- Pendiente: proveedor de pago autorizado, conciliación, cobros, revisión legal antes del lanzamiento y APK firmada con prueba física.
