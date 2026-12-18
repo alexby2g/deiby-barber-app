@@ -19,3 +19,20 @@
 .reviewed{align-self:flex-start;background:#e0f2da;color:#174d35;white-space:normal}
 .admin-tabs{flex-wrap:wrap}
 .admin-tabs button{flex:1 1 110px}
+
+/* Favorites, discovery and transparent promoted placements */
+.listing-media{position:relative}
+.save-heart{position:absolute;top:10px;right:10px;width:42px;height:42px;border:1px solid #dce5d9;background:#fff;color:var(--forest);border-radius:50%;display:grid;place-items:center;font-size:25px;font-weight:700;line-height:1;box-shadow:0 3px 10px #17342915}
+.save-heart.selected,.preference-btn.selected{color:#a53052;background:#fff3f7;border-color:#e6b9ca}
+.featured{background:#ffedc2;color:#775500;border:1px solid #efda99;white-space:normal}
+.is-featured{border-color:#dfc981}
+.detail-save{margin:10px 0}
+.market-shortcuts{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 18px}
+.saved-store{display:grid;grid-template-columns:minmax(0,1fr) minmax(130px,auto);align-items:center;gap:8px}
+.saved-store .preference-btn{min-height:46px;font-size:13px}
+.unavailable-saves{margin-top:20px}
+.unavailable-saves .flex{padding:8px 0;border-bottom:1px solid var(--line)}
+.unavailable-saves .preference-btn{width:auto}
+.unread-chat{background:#276d46}
+.listing-body h3,.listing-body .meta{overflow-wrap:anywhere}
+@media(max-width:720px){.save-heart{top:7px;right:7px;width:38px;height:38px;font-size:23px}.market-shortcuts .btn{flex:1;font-size:13px;padding:8px}.saved-store{grid-template-columns:1fr}.saved-store .preference-btn{justify-self:end;width:auto;min-height:36px}.hero .btn{font-size:13px}.hero h1{font-size:35px}.hero .flex{gap:7px}}

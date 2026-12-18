@@ -63,3 +63,10 @@ Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunc
 - Revisión manual de perfil personal o comercial con referencia pública. La etiqueta «Perfil revisado» no verifica identidad ni garantiza solvencia, calidad o seguridad. Cambios en el perfil comercial o suspensión invalidan la revisión. No hay autoaprobación; una cuenta administradora necesita revisión independiente.
 - Aplicar migrations/007.sql en rindeya antes de desplegar. Agrega cuatro tablas e índices sin eliminar registros.
 - Pendiente: pruebas físicas de Android y APK firmada, verificación de identidad y pagos (no implementados).
+
+## Beta 0.8
+- Favoritos privados de cada cuenta y seguimiento voluntario de negocios públicos, con una sección Mis guardados. Los anuncios caducados, ocultos o agotados dejan de aparecer; se pueden quitar las referencias no disponibles. No se envían avisos promocionales masivos.
+- Destacados beta sujetos a aprobación: una solicitud pendiente o promoción vigente por anuncio, plan de 1, 3 o 7 días (alimentos: máximo 24 horas y hasta su vencimiento). Se distinguen claramente, se muestran primero en el catálogo general y respetan el orden por distancia si el usuario lo elige. Los anuncios pausados, suspendidos, vencidos o agotados no aparecen. Edición o suspensión cancela los destacados; pausar no detiene su plazo. El propietario puede solicitar/cancelar, administración aprobar/rechazar/finalizar con motivo e historial. No hay ventas garantizadas ni cobros en esta beta.
+- Conversaciones: contador privado de mensajes sin leer por pedido, confirmación de lectura hasta el último mensaje mostrado cuando el usuario llega al final del chat, acceso directo desde la notificación y actualización que conserva el desplazamiento. No se exponen confirmaciones de lectura a terceros.
+- Aplicar migrations/008.sql antes de desplegar. Agrega cuatro tablas e índices; conserva las cuentas, publicaciones y pedidos existentes.
+- Pendiente: APK firmada, dispositivo Android real, verificación de identidad y cobros/monetización efectiva.

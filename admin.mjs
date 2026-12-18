@@ -56,6 +56,7 @@ export function administration(db){
   async moderate(user,id,hidden,reason){if(typeof hidden!=='boolean')err('Acción inválida.');return db.transaction(async q=>{
    await check(user,q);const why=text(reason,300,3);const l=await one(q,'SELECT id FROM ry_listings WHERE id=?'+db.lock,id);if(!l)err('Publicación no encontrada.',404);
    await q('INSERT INTO ry_moderation(listing_id,hidden,reason,admin_id,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(listing_id) DO UPDATE SET hidden=excluded.hidden,reason=excluded.reason,admin_id=excluded.admin_id,updated_at=excluded.updated_at',id,hidden?1:0,why,user.id,Date.now());
+   if(hidden)await q("UPDATE ry_promotions SET status='cancelled',reason='Publicación suspendida por administración.',updated_at=? WHERE listing_id=? AND (status='pending' OR (status='active' AND ends_at>?))",Date.now(),id,Date.now());
    await audit(q,user,id,hidden?'hide_listing':'restore_listing',why);return {ok:true};
   })},
   async resolve(user,id,status){return db.transaction(async q=>{
