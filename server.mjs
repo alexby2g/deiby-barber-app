@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {openDb} from './db.mjs';
 import {marketplace,Problem} from './market.mjs';
+import {administration} from './admin.mjs';
 const derive=promisify(scrypt);
 const hash=t=>createHash('sha256').update(t).digest('hex');
 const passwordHash=async(p,salt=randomBytes(16).toString('hex'))=>salt+':'+(await derive(p,salt,64)).toString('hex');
@@ -20,28 +21,29 @@ async function body(req){
  for await(const chunk of req){size+=chunk.length;if(size>1100000)bad('Archivo o solicitud demasiado grande.',413);parts.push(chunk)}
  try{const b=JSON.parse(Buffer.concat(parts));if(!b||typeof b!=='object'||Array.isArray(b))bad('Datos inválidos.');return b}catch{bad('Datos inválidos.')}
 }
-const files={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8']};
+const files={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/manifest.webmanifest':['manifest.webmanifest','application/manifest+json'],'/sw.js':['sw.js','text/javascript; charset=utf-8'],'/icon-192.png':['icon-192.png','image/png'],'/icon-512.png':['icon-512.png','image/png'],'/offline.html':['offline.html','text/html; charset=utf-8']};
 export async function makeServer({db,secure=process.env.NODE_ENV==='production',invite=process.env.BETA_INVITE||''}={}) {
- db??=await openDb();const market=marketplace(db);
+ db??=await openDb();const market=marketplace(db),admin=administration(db);
  const rates=new Map();
  function limit(key,max,ms){const now=Date.now();if(rates.size>5000)for(const [k,v] of rates)if(v.until<=now)rates.delete(k);if(rates.size>10000)rates.clear();let x=rates.get(key);if(!x||x.until<=now)x={count:0,until:now+ms};rates.set(key,x);if(++x.count>max)bad('Demasiados intentos, espera unos minutos.',429)}
- async function user(req){const raw=(req.headers.cookie||'').match(/(?:^|;\s*)ry_session=([a-f0-9]{64})(?:;|$)/)?.[1];if(!raw)return null;const rows=await db.query('SELECT u.id,u.name,u.email,u.city FROM ry_sessions s JOIN ry_users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?',hash(raw),Date.now());return rows[0]||null}
+ async function user(req){const raw=(req.headers.cookie||'').match(/(?:^|;\s*)ry_session=([a-f0-9]{64})(?:;|$)/)?.[1];if(!raw)return null;const rows=await db.query('SELECT u.id,u.name,u.email,u.city FROM ry_sessions s JOIN ry_users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?',hash(raw),Date.now());const u=rows[0];return u?{...u,admin:await admin.isAdmin(u.id)}:null}
  async function session(res,u){const token=randomBytes(32).toString('hex');await db.query('DELETE FROM ry_sessions WHERE expires<=?',Date.now());await db.query('INSERT INTO ry_sessions(token,user_id,expires) VALUES(?,?,?)',hash(token),u.id,Date.now()+7*86400000);res.setHeader('Set-Cookie',sessionCookie(token,604800,secure))}
  const srv=createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('X-Frame-Options','DENY');
   res.setHeader('Referrer-Policy','no-referrer');
+  res.setHeader('Permissions-Policy','geolocation=(self), camera=(), microphone=()');
   res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   res.setHeader('Cache-Control','no-store');
   const send=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))};
   try{
    const path=new URL(req.url,'http://local').pathname,method=req.method;
-   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.2.0'});
-   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,version:'0.2.0'});
+   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.3.0'});
+   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,version:'0.3.0'});
    if(method==='GET'&&files[path]){const [f,type]=files[path];res.writeHead(200,{'Content-Type':type});return res.end(await readFile(new URL('./public/'+f,import.meta.url)))}
    if(method==='GET'&&path==='/api/listings')return send(await market.listings());
    const image=path.match(/^\/api\/images\/([a-f0-9-]+)$/);
-   if(method==='GET'&&image){const item=await market.image(image[1]);if(!item?.image)bad('Foto no encontrada.',404);const [,type,encoded]=item.image.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/)||[];if(!encoded)bad('Foto inválida.',404);res.writeHead(200,{'Content-Type':type,'Cache-Control':'public,max-age=3600'});return res.end(Buffer.from(encoded,'base64'))}
+   if(method==='GET'&&image){const item=await market.image(image[1]);if(!item?.image)bad('Foto no encontrada.',404);const [,type,encoded]=item.image.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/)||[];if(!encoded)bad('Foto inválida.',404);res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store'});return res.end(Buffer.from(encoded,'base64'))}
    if(method==='POST'){
     // Same-origin requests only, plus JSON requirement; cookies never exposed to JavaScript.
     if(req.headers['sec-fetch-site']==='cross-site')bad('Origen no permitido.',403);
@@ -59,7 +61,7 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
      }
      const u=(await db.query('SELECT id,name,email,password,city FROM ry_users WHERE email=?',email))[0];
      if(!u||!await checkPassword(password,u.password))bad('Correo o contraseña incorrectos.',401);
-     delete u.password;await session(res,u);return send(u);
+     delete u.password;await session(res,u);return send({...u,admin:await admin.isAdmin(u.id)});
     }
     if(path==='/api/logout'){await body(req);const raw=(req.headers.cookie||'').match(/(?:^|;\s*)ry_session=([a-f0-9]{64})(?:;|$)/)?.[1];if(raw)await db.query('DELETE FROM ry_sessions WHERE token=?',hash(raw));res.setHeader('Set-Cookie',sessionCookie('',0,secure));return send({ok:true})}
    }
@@ -69,6 +71,8 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
    if(!u)bad('Inicia sesión para continuar.',401);
    if(method==='GET'&&path==='/api/mine')return send(await market.listings(u.id));
    if(method==='GET'&&path==='/api/orders')return send(await market.orders(u));
+   if(method==='GET'&&path==='/api/admin')return send(await admin.overview(u));
+   if(method==='GET'&&path==='/api/my-reputation'){const r=await market.reputation(u.id);return send({average:r.average,count:r.count})}
    if(method==='GET'&&path==='/api/notifications')return send(await market.notifications(u));
    const messages=path.match(/^\/api\/orders\/([a-f0-9-]+)\/messages$/);
    if(method==='GET'&&messages)return send(await market.messages(u,messages[1]));
@@ -76,6 +80,15 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
     limit('write:'+u.id,120,60000);
     const b=await body(req);
     if(path==='/api/listings')return send(await market.publish(u,b),201);
+    if(path==='/api/admin/claim'){limit('admin-claim:'+u.id,5,600000);limit('admin-claim-global',20,600000);return send(await admin.claim(u,b.code))}
+    const moderate=path.match(/^\/api\/admin\/listings\/([a-f0-9-]+)$/);
+    if(moderate)return send(await admin.moderate(u,moderate[1],b.hidden,b.reason));
+    const report=path.match(/^\/api\/listings\/([a-f0-9-]+)\/report$/);
+    if(report)return send(await admin.report(u,report[1],b.reason,b.detail),201);
+    const resolve=path.match(/^\/api\/admin\/reports\/([a-f0-9-]+)$/);
+    if(resolve)return send(await admin.resolve(u,resolve[1],b.status));
+    const review=path.match(/^\/api\/orders\/([a-f0-9-]+)\/review$/);
+    if(review)return send(await market.rate(u,review[1],b.stars,''),201);
     if(path==='/api/notifications/read')return send(await market.readNotifications(u));
     if(messages)return send(await market.sendMessage(u,messages[1],b.text),201);
     const route=path.match(/^\/api\/(listings|orders)\/([a-f0-9-]+)\/(request|toggle|action)$/);

@@ -1,10 +1,10 @@
-# RindeYa — beta 0.2
+# RindeYa — beta 0.3
 **Alquila. Ahorra. Aprovecha.** Un marketplace para generar ingresos con bienes que no se usan y productos en promoción, incluidas comidas del día. Bolivia, moneda Bs, hora America/La_Paz.
 
 ## Ejecutar
 Node.js 24 o superior. `npm install` (pg se usa en modo Postgres); `npm start`. Abrir http://localhost:3000. Por defecto usa un SQLite local privado, con datos persistentes entre reinicios. `npm test` ejecuta pruebas sin servicios externos.
 
-Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunca el de barbería, y NODE_ENV=production. Aplicar schema.sql por separado mediante el propietario de la base. El arranque PostgreSQL comprueba las seis tablas con un rol limitado de lectura/escritura, no ejecuta DDL. Configura BETA_INVITE como secreto para habilitar registros privados. PORT se lee del entorno. GET /healthz comprueba disponibilidad del proceso (la conexión se valida al iniciar y en las rutas de datos; los sondeos frecuentes no mantienen despierto el compute). La rama y subdirectorio son independientes del proyecto anterior; no cambiar el despliegue principal hasta aprobar la prueba. No almacenar secretos en Git.
+Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunca el de barbería, y NODE_ENV=production. Aplicar schema.sql y migrations/003.sql por separado mediante el propietario de la base. El arranque PostgreSQL comprueba las doce tablas con un rol limitado de lectura/escritura, no ejecuta DDL. Configura BETA_INVITE como secreto para habilitar registros privados. PORT se lee del entorno. GET /healthz comprueba disponibilidad del proceso (la conexión se valida al iniciar y en las rutas de datos; los sondeos frecuentes no mantienen despierto el compute). La rama y subdirectorio son independientes del proyecto anterior; no cambiar el despliegue principal hasta aprobar la prueba. No almacenar secretos en Git.
 
 ## Reglas
 - Una cuenta puede publicar, comprar y alquilar. Se valida autorización en el servidor.
@@ -27,3 +27,11 @@ Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunc
 - Conversación privada por pedido, notificaciones internas sobre solicitudes, aceptación, entrega, mensajes y cierre. Los mensajes posteriores a operaciones cerradas se bloquean, pero se conserva el historial.
 - Acceso con código de invitación configurable fuera del repositorio. No es verificación de identidad ni control de acceso al catálogo público. No publicar datos sensibles; usar cuentas de prueba.
 - Almacenamiento: base rindeya, rol rindeya_app con permisos de datos únicamente en esa base. Compartimos el recurso de cómputo existente, no las tablas.
+
+## Beta 0.3
+- Ubicación voluntaria: al publicar se redondean latitud y longitud a centésimas de grado en el navegador y el servidor. No se almacena la ubicación exacta del comprador: se calcula la distancia en el dispositivo. La búsqueda por ciudad sigue disponible sin GPS. Distancias en línea recta, no rutas.
+- Reputación entre las dos partes de un pedido completado. Una calificación (1–5) por parte y operación, sin comentarios públicos en la beta.
+- Administrador único con activación privada de un solo uso. Se crea una fila con id=1, SHA-256 de un código aleatorio de alta entropía y vencimiento en milisegundos; no se almacena ni se versiona el código sin hash. El usuario entra a su cuenta y activa el código. El servidor valida la autorización en cada ruta. No es autenticación de segundo factor; recuperación de administrador pendiente.
+- Reportes y moderación: ocultar/restaurar publicaciones con motivo, cerrar reportes, historial de acciones. Nunca desaparecen pedidos existentes por moderación. Vista de datos operativos (no contraseñas, direcciones de retiro, correos ni chats privados).
+- Web instalable PWA con manifest, iconos, pantalla de desconexión; no se cachean datos privados ni respuestas API. Requiere conexión para operaciones.
+- Pendientes: prueba real de ubicación en equipos móviles, verificación de identidad, recuperación de cuenta, notificaciones push, pagos electrónicos, APK nativo y revisión de producción.

@@ -13,16 +13,17 @@ export function marketplace(db){
  const q=db.query;
  const notify=async(q,recipient,order,kind,body)=>q('INSERT INTO ry_notifications(id,recipient_id,order_id,kind,body,created_at) VALUES(?,?,?,?,?,?)',randomUUID(),recipient,order,kind,body,Date.now());
  const participant=async(q,id,user)=>{const o=await row(q,'SELECT o.id,o.status,o.buyer_id,l.owner_id,l.title FROM ry_orders o JOIN ry_listings l ON l.id=o.listing_id WHERE o.id=?',id);if(!o)err('Solicitud no encontrada.',404);if(o.owner_id!==user.id&&o.buyer_id!==user.id)err('Sin permiso.',403);return o};
- const listingFields='l.id,l.owner_id,l.kind,l.title,l.description,l.city,l.category,l.price,l.original,l.stock,l.deposit,l.expires,l.active,l.created_at, CASE WHEN l.image IS NULL THEN 0 ELSE 1 END AS has_image,u.name AS seller';
+ const listingFields="l.id,l.owner_id,l.kind,l.title,l.description,l.city,l.category,l.price,l.original,l.stock,l.deposit,l.expires,l.active,l.created_at, CASE WHEN l.image IS NULL THEN 0 ELSE 1 END AS has_image,u.name AS seller,g.lat_e2,g.lon_e2,COALESCE(m.hidden,0) AS moderated,m.reason AS moderation_reason, (SELECT AVG(r.stars) FROM ry_reviews r WHERE r.reviewee_id=l.owner_id) AS rating,(SELECT COUNT(*) FROM ry_reviews r WHERE r.reviewee_id=l.owner_id) AS rating_count";
  const eligible=l=>l.active===1&&(!l.expires||Number(l.expires)>Date.now())&&(l.kind==='rental'||l.stock>0);
  const lockListing=async(q,id)=>{const l=await row(q,'SELECT * FROM ry_listings WHERE id=?'+db.lock,id);if(!l)err('Publicación no encontrada.',404);return l};
+ const moderated=async(q,id)=>!!(await row(q,'SELECT listing_id FROM ry_moderation WHERE listing_id=? AND hidden=1',id));
  async function checkRental(q,l,s,e){
   const overlap=await row(q,"SELECT id FROM ry_orders WHERE listing_id=? AND ((status='accepted' AND start_date<=? AND end_date>=?) OR status IN ('picked_up','return_requested')) LIMIT 1",l.id,e,s);
   if(overlap)err('Este artículo ya está reservado o aún no fue devuelto en esas fechas.',409);
  }
  return {
-  async listings(owner){return q('SELECT '+listingFields+' FROM ry_listings l JOIN ry_users u ON u.id=l.owner_id WHERE '+(owner?'l.owner_id=?':"l.active=1 AND (l.expires IS NULL OR l.expires>?) AND (l.kind='rental' OR l.stock>0)")+' ORDER BY l.created_at DESC LIMIT 300',owner||Date.now())},
-  async image(id){return row(q,'SELECT image FROM ry_listings WHERE id=?',id)},
+  async listings(owner){const rows=await q('SELECT '+listingFields+' FROM ry_listings l JOIN ry_users u ON u.id=l.owner_id LEFT JOIN ry_listing_locations g ON g.listing_id=l.id LEFT JOIN ry_moderation m ON m.listing_id=l.id WHERE '+(owner?'l.owner_id=?':"l.active=1 AND COALESCE(m.hidden,0)=0 AND (l.expires IS NULL OR l.expires>?) AND (l.kind='rental' OR l.stock>0)")+' ORDER BY l.created_at DESC LIMIT 300',owner||Date.now());return owner?rows:rows.map(({moderation_reason,...l})=>l)},
+  async image(id){return row(q,'SELECT l.image FROM ry_listings l LEFT JOIN ry_moderation m ON m.listing_id=l.id WHERE l.id=? AND COALESCE(m.hidden,0)=0',id)},
   async publish(user,b){
    if(!kinds.includes(b.kind))err('Selecciona un tipo de publicación.');
    const price=money(b.price),original=b.original==null||b.original===''?null:money(b.original);
@@ -34,11 +35,16 @@ export function marketplace(db){
    const image=b.image||null;
    if(image!==null&&(typeof image!=='string'||image.length>1000000||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(image)))err('Sube una foto JPG, PNG o WebP de hasta 750 KB.');
    const id=randomUUID();
-   await q('INSERT INTO ry_listings(id,owner_id,kind,title,description,city,category,price,original,stock,deposit,pickup,expires,image,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',id,user.id,b.kind,clean(b.title,100),clean(b.description,1500),clean(b.city,80),clean(b.category,60),price,original,b.kind==='rental'?1:int(b.stock,1,1000),b.kind==='rental'?money(b.deposit||0,0):0,clean(b.pickup,300),expires,image,Date.now());return {id};
+   let coords=null;
+   if(b.location!==undefined&&b.location!==null){if(typeof b.location!=='object'||!Number.isFinite(b.location.lat)||!Number.isFinite(b.location.lon)||Math.abs(b.location.lat)>90||Math.abs(b.location.lon)>180)err('Ubicación no válida.');coords=[Math.round(b.location.lat*100),Math.round(b.location.lon*100)]}
+   return db.transaction(async q=>{
+    await q('INSERT INTO ry_listings(id,owner_id,kind,title,description,city,category,price,original,stock,deposit,pickup,expires,image,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',id,user.id,b.kind,clean(b.title,100),clean(b.description,1500),clean(b.city,80),clean(b.category,60),price,original,b.kind==='rental'?1:int(b.stock,1,1000),b.kind==='rental'?money(b.deposit||0,0):0,clean(b.pickup,300),expires,image,Date.now());
+    if(coords)await q('INSERT INTO ry_listing_locations(listing_id,lat_e2,lon_e2) VALUES(?,?,?)',id,...coords);return {id};
+   });
   },
-  async toggle(user,id,active){if(typeof active!=='boolean')err('Acción inválida.');return db.transaction(async q=>{const l=await lockListing(q,id);if(l.owner_id!==user.id)err('Sin permiso.',403);if(active&&l.expires&&Number(l.expires)<=Date.now())err('La oferta venció. Publica una nueva.');await q('UPDATE ry_listings SET active=? WHERE id=?',active?1:0,id);return {ok:true}})},
+  async toggle(user,id,active){if(typeof active!=='boolean')err('Acción inválida.');return db.transaction(async q=>{const l=await lockListing(q,id);if(l.owner_id!==user.id)err('Sin permiso.',403);if(active&&await moderated(q,id))err('Publicación suspendida por moderación.',409);if(active&&l.expires&&Number(l.expires)<=Date.now())err('La oferta venció. Publica una nueva.');await q('UPDATE ry_listings SET active=? WHERE id=?',active?1:0,id);return {ok:true}})},
   async request(user,id,b){return db.transaction(async q=>{
-   const l=await lockListing(q,id);if(!eligible(l))err('Ya no está disponible.',409);if(l.owner_id===user.id)err('No puedes solicitar tu propia publicación.');
+   const l=await lockListing(q,id);if(!eligible(l)||await moderated(q,l.id))err('Ya no está disponible.',409);if(l.owner_id===user.id)err('No puedes solicitar tu propia publicación.');
    const rental=l.kind==='rental';const s=rental?date(b.start):null,e=rental?date(b.end):null;
    const qty=rental?1:int(b.qty,1,Math.min(l.stock,1000));const units=rental?days(s,e):qty;
    if(rental)await checkRental(q,l,s,e);
@@ -49,7 +55,8 @@ export function marketplace(db){
    return {id:orderId,status:'pending'};
   })},
   async orders(user){const rows=await q("SELECT o.*, l.kind,l.title,l.owner_id,l.pickup,l.expires,l.city,u.name AS buyer,s.name AS seller FROM ry_orders o JOIN ry_listings l ON l.id=o.listing_id JOIN ry_users u ON u.id=o.buyer_id JOIN ry_users s ON s.id=l.owner_id WHERE o.buyer_id=? OR l.owner_id=? ORDER BY o.updated_at DESC LIMIT 300",user.id,user.id);
-   return rows.map(o=>{const buyer=o.buyer_id===user.id;const confirmed=['accepted','picked_up','return_requested','completed'].includes(o.status);return {...o,code:buyer&&o.status==='accepted'?o.code:undefined,pickup:confirmed?o.pickup:undefined}});
+   const reviews=await q('SELECT order_id,stars FROM ry_reviews WHERE reviewer_id=?',user.id);const rated=new Map(reviews.map(r=>[r.order_id,r.stars]));
+   return rows.map(o=>{const buyer=o.buyer_id===user.id;const confirmed=['accepted','picked_up','return_requested','completed'].includes(o.status);return {...o,my_rating:rated.get(o.id)||null,code:buyer&&o.status==='accepted'?o.code:undefined,pickup:confirmed?o.pickup:undefined}});
   },
   async messages(user,id){
    await participant(q,id,user);
@@ -64,6 +71,17 @@ export function marketplace(db){
    await notify(q,o.owner_id===user.id?o.buyer_id:o.owner_id,id,'message','Nuevo mensaje sobre '+o.title);
    return {id:msg};
   })},
+  async rate(user,id,stars,comment=''){return db.transaction(async q=>{
+   const o=await participant(q,id,user);
+   if(o.status!=='completed')err('Solo puedes calificar operaciones completadas.',409);
+   const n=int(stars,1,5),msg=typeof comment==='string'&&comment.trim().length<=300?comment.trim():err('Comentario máximo de 300 caracteres.');
+   if(await row(q,'SELECT order_id FROM ry_reviews WHERE order_id=? AND reviewer_id=?',id,user.id))err('Ya calificaste esta operación.',409);
+   const other=o.buyer_id===user.id?o.owner_id:o.buyer_id;
+   // Unique constraint is also authoritative under concurrent submissions.
+   try{await q('INSERT INTO ry_reviews(order_id,reviewer_id,reviewee_id,stars,comment,created_at) VALUES(?,?,?,?,?,?)',id,user.id,other,n,msg,Date.now())}catch(e){if(e.code==='23505'||String(e.message).includes('UNIQUE constraint'))err('Ya calificaste esta operación.',409);throw e}
+   return {ok:true};
+  })},
+  async reputation(id){const s=await row(q,'SELECT AVG(stars) AS average,COUNT(*) AS count FROM ry_reviews WHERE reviewee_id=?',id);return {average:s.average==null?null:Number(s.average),count:Number(s.count)}},
   async notifications(user){return q('SELECT id,order_id,kind,body,created_at,read_at FROM ry_notifications WHERE recipient_id=? ORDER BY created_at DESC,id DESC LIMIT 100',user.id)},
   async readNotifications(user){await q('UPDATE ry_notifications SET read_at=? WHERE recipient_id=? AND read_at IS NULL',Date.now(),user.id);return {ok:true}},
   async action(user,id,action,code){return db.transaction(async q=>{
@@ -74,7 +92,7 @@ export function marketplace(db){
    if(!seller&&!buyer)err('Sin permiso.',403);
    let next;
    if(action==='accept'&&seller&&o.status==='pending'){
-    if(!eligible(l))err('La publicación ya no está disponible.',409);
+    if(!eligible(l)||await moderated(q,l.id))err('La publicación ya no está disponible.',409);
     if(l.kind==='rental'){days(o.start_date,o.end_date);await checkRental(q,l,o.start_date,o.end_date)}
     else{if(l.stock<o.qty)err('No quedan suficientes unidades.',409);await q('UPDATE ry_listings SET stock=stock-? WHERE id=?',o.qty,l.id)}
     next='accepted';
