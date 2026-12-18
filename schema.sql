@@ -20,3 +20,13 @@ CREATE TABLE IF NOT EXISTS ry_orders (
 CREATE INDEX IF NOT EXISTS ry_listing_search ON ry_listings(active, kind, city);
 CREATE INDEX IF NOT EXISTS ry_order_listing ON ry_orders(listing_id, status);
 CREATE INDEX IF NOT EXISTS ry_order_buyer ON ry_orders(buyer_id);
+CREATE TABLE IF NOT EXISTS ry_messages (
+ id TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES ry_orders(id), sender_id TEXT NOT NULL REFERENCES ry_users(id),
+ body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 1000), created_at BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ry_messages_order ON ry_messages(order_id,created_at);
+CREATE TABLE IF NOT EXISTS ry_notifications (
+ id TEXT PRIMARY KEY, recipient_id TEXT NOT NULL REFERENCES ry_users(id), order_id TEXT NOT NULL REFERENCES ry_orders(id),
+ kind TEXT NOT NULL, body TEXT NOT NULL, created_at BIGINT NOT NULL, read_at BIGINT
+);
+CREATE INDEX IF NOT EXISTS ry_notifications_recipient ON ry_notifications(recipient_id,read_at,created_at);

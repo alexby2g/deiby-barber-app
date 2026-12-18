@@ -1,10 +1,10 @@
-# RindeYa — versión inicial 0.1
+# RindeYa — beta 0.2
 **Alquila. Ahorra. Aprovecha.** Un marketplace para generar ingresos con bienes que no se usan y productos en promoción, incluidas comidas del día. Bolivia, moneda Bs, hora America/La_Paz.
 
 ## Ejecutar
 Node.js 24 o superior. `npm install` (pg se usa en modo Postgres); `npm start`. Abrir http://localhost:3000. Por defecto usa un SQLite local privado, con datos persistentes entre reinicios. `npm test` ejecuta pruebas sin servicios externos.
 
-Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunca el de barbería, y NODE_ENV=production. El arranque aplica schema.sql (idempotente en esta versión; migraciones versionadas en la siguiente). PORT se lee del entorno. GET /healthz verifica la conexión. La rama y subdirectorio son independientes del proyecto anterior; no cambiar el despliegue principal hasta aprobar la prueba. No almacenar secretos en Git.
+Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunca el de barbería, y NODE_ENV=production. Aplicar schema.sql por separado mediante el propietario de la base. El arranque PostgreSQL comprueba las seis tablas con un rol limitado de lectura/escritura, no ejecuta DDL. Configura BETA_INVITE como secreto para habilitar registros privados. PORT se lee del entorno. GET /healthz comprueba disponibilidad del proceso (la conexión se valida al iniciar y en las rutas de datos; los sondeos frecuentes no mantienen despierto el compute). La rama y subdirectorio son independientes del proyecto anterior; no cambiar el despliegue principal hasta aprobar la prueba. No almacenar secretos en Git.
 
 ## Reglas
 - Una cuenta puede publicar, comprar y alquilar. Se valida autorización en el servidor.
@@ -15,10 +15,15 @@ Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunc
 - Publicaciones y órdenes se conservan; no se elimina el historial al pausar una publicación. La dirección de retiro se muestra únicamente a las partes después de aceptar.
 
 ## Pendientes antes de lanzar públicamente
-- Prueba de integración de PostgreSQL/Neon en entorno aislado, migraciones versionadas y despliegue piloto.
+- Prueba de integración de PostgreSQL/Neon, migraciones versionadas y revisión de seguridad de la beta.
 - Verificación de correo y recuperación de contraseña, moderación/denuncias, revisión de identidad y permisos comerciales, términos, privacidad, límites y requisitos locales; reforzar sesiones/rate limiting para múltiples instancias y proxy.
 - Imágenes actualmente almacenadas en la base de datos para el piloto; migrar a R2 con acceso seguro.
-- Chat, propuestas de otra fecha, calendario visual, vencimiento/cancelación automática de solicitudes, publicación recurrente, calificaciones, notificaciones push, gestión de disputas/daños, panel administrador.
+- Propuestas de otra fecha, calendario visual, vencimiento/cancelación automática de solicitudes, publicación recurrente, calificaciones, notificaciones push, gestión de disputas/daños, panel administrador.
 - Pagos: se acuerdan directamente entre las partes, sin pasarela, comisiones ni retención de garantía. No aceptar datos de tarjetas o comprobantes sensibles en la app. Definir pagos, garantías y reglas de recuperación antes de lanzar.
 - Revisar políticas de alimentos aptos para consumo y productos permitidos; la declaración del vendedor no constituye verificación sanitaria.
 - APK y PWA instalable pendientes; esta es una web responsive. Sin datos de clientes de barbería reutilizados.
+
+## Beta 0.2
+- Conversación privada por pedido, notificaciones internas sobre solicitudes, aceptación, entrega, mensajes y cierre. Los mensajes posteriores a operaciones cerradas se bloquean, pero se conserva el historial.
+- Acceso con código de invitación configurable fuera del repositorio. No es verificación de identidad ni control de acceso al catálogo público. No publicar datos sensibles; usar cuentas de prueba.
+- Almacenamiento: base rindeya, rol rindeya_app con permisos de datos únicamente en esa base. Compartimos el recurso de cómputo existente, no las tablas.

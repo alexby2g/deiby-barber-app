@@ -97,3 +97,31 @@ test('API HTTP: cuentas independientes, cookies, operación completa',async t=>{
  assert.equal((await call('listings')).data.length,0);
  await call('logout',{},seller.cookie);assert.equal((await call('me',undefined,seller.cookie)).data,null);
 });
+test('chat y notificaciones: privacidad, lectura y cierre de conversación',async t=>{
+ const {db,market,seller,buyer,other,publish}=await fixture();t.after(()=>db.close());
+ const l=await publish('offer'),o=await market.request(buyer,l.id,{qty:1});
+ assert.equal((await market.notifications(seller))[0].kind,'request');
+ assert.equal((await market.notifications(buyer)).length,0);
+ await assert.rejects(market.messages(other,o.id),/Sin permiso/);
+ await assert.rejects(market.sendMessage(other,o.id,'intruso'),/Sin permiso/);
+ await market.sendMessage(buyer,o.id,'¿Cuándo puedo recogerlo?');
+ await market.sendMessage(seller,o.id,'Hoy en mi local.');
+ assert.equal((await market.messages(buyer,o.id)).length,2);
+ assert.equal((await market.notifications(seller)).length,2);
+ await market.readNotifications(seller);
+ assert.ok((await market.notifications(seller)).every(n=>n.read_at));
+ assert.equal((await market.notifications(buyer))[0].read_at,null);
+ await market.action(seller,o.id,'accept');
+ assert.ok((await market.notifications(buyer)).some(n=>n.kind==='accepted'));
+ await market.action(seller,o.id,'pickup',(await market.orders(buyer))[0].code);
+ await assert.rejects(market.sendMessage(buyer,o.id,'cerrado'),/cerrada/);
+ assert.equal((await market.messages(seller,o.id)).length,2);
+});
+test('beta por invitación y configuración sin revelar el código',async t=>{
+ const db=await openDb({url:'',filename:':memory:'});const server=await makeServer({db,secure:false,invite:'private-test-code'});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(async()=>{await new Promise(r=>server.close(r));db.close()});
+ const root='http://127.0.0.1:'+server.address().port+'/api/';
+ const config=await (await fetch(root+'config')).json();assert.equal(config.inviteRequired,true);assert.ok(!JSON.stringify(config).includes('private-test-code'));
+ const post=invite=>fetch(root+'register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Test',email:'invite@example.test',city:'Trinidad',password:'testing-12345',invite})});
+ assert.equal((await post('wrong')).status,403);assert.equal((await post('private-test-code')).status,201);
+});

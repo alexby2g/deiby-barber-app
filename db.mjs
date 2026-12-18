@@ -5,9 +5,12 @@ const schema=readFileSync(new URL('./schema.sql', import.meta.url),'utf8');
 export async function openDb({url=process.env.DATABASE_URL, filename=process.env.DB_FILE || fileURLToPath(new URL('./rindeya.sqlite',import.meta.url))}={}) {
  if(url){
   const {Pool}=await import('pg');
-  const pool=new Pool({connectionString:url,max:5});
-  const q=(client)=>async(sql,...params)=>(await client.query(sql.replace(/\?/g,(_,i)=>'$'+(sql.slice(0,i).split('?').length)),params)).rows;
-  await pool.query(schema);
+  const pool=new Pool({connectionString:url,max:5,connectionTimeoutMillis:15000,idleTimeoutMillis:15000});
+  pool.on('error',()=>console.error('Conexión Postgres interrumpida; se volverá a conectar.'));
+  const q=(client)=>async(sql,...params)=>{let i=0;return (await client.query(sql.replace(/\?/g,()=>'$'+(++i)),params)).rows};
+  // The deployed application uses a restricted read/write role, not a schema owner.
+  // Apply schema.sql separately using a database owner's connection.
+  for(const table of ['ry_users','ry_sessions','ry_listings','ry_orders','ry_messages','ry_notifications'])await pool.query('SELECT 1 FROM '+table+' LIMIT 1');
   return {query:q(pool), lock:' FOR UPDATE', async transaction(fn){const c=await pool.connect();try{await c.query('BEGIN');const res=await fn(q(c));await c.query('COMMIT');return res;}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release()}},close:()=>pool.end()};
  }
  const db=new DatabaseSync(filename);db.exec('PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL;');db.exec(schema);

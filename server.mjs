@@ -21,7 +21,7 @@ async function body(req){
  try{const b=JSON.parse(Buffer.concat(parts));if(!b||typeof b!=='object'||Array.isArray(b))bad('Datos inválidos.');return b}catch{bad('Datos inválidos.')}
 }
 const files={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8']};
-export async function makeServer({db,secure=process.env.NODE_ENV==='production'}={}) {
+export async function makeServer({db,secure=process.env.NODE_ENV==='production',invite=process.env.BETA_INVITE||''}={}) {
  db??=await openDb();const market=marketplace(db);
  const rates=new Map();
  function limit(key,max,ms){const now=Date.now();if(rates.size>5000)for(const [k,v] of rates)if(v.until<=now)rates.delete(k);if(rates.size>10000)rates.clear();let x=rates.get(key);if(!x||x.until<=now)x={count:0,until:now+ms};rates.set(key,x);if(++x.count>max)bad('Demasiados intentos, espera unos minutos.',429)}
@@ -36,7 +36,8 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production'}
   const send=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))};
   try{
    const path=new URL(req.url,'http://local').pathname,method=req.method;
-   if(method==='GET'&&path==='/healthz'){await db.query('SELECT 1');return send({ok:true,app:'RindeYa'})}
+   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.2.0'});
+   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,version:'0.2.0'});
    if(method==='GET'&&files[path]){const [f,type]=files[path];res.writeHead(200,{'Content-Type':type});return res.end(await readFile(new URL('./public/'+f,import.meta.url)))}
    if(method==='GET'&&path==='/api/listings')return send(await market.listings());
    const image=path.match(/^\/api\/images\/([a-f0-9-]+)$/);
@@ -48,7 +49,9 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production'}
     if(path==='/api/register'||path==='/api/login'){
      limit('auth:'+req.socket.remoteAddress,30,600000);
      const b=await body(req),email=emailOf(b.email),password=passOf(b.password);
+     limit('auth-email:'+email,12,600000);
      if(path==='/api/register'){
+      if(invite&&(typeof b.invite!=='string'||!timingSafeEqual(Buffer.from(hash(b.invite)),Buffer.from(hash(invite)))))bad('Código de invitación inválido.',403);
       const u={id:randomUUID(),name:clean(b.name),email,city:clean(b.city)};
       if((await db.query('SELECT id FROM ry_users WHERE email=?',email)).length)bad('El correo ya está registrado.',409);
       try{await db.query('INSERT INTO ry_users(id,name,email,password,city,created_at) VALUES(?,?,?,?,?,?)',u.id,u.name,u.email,await passwordHash(password),u.city,Date.now())}catch(e){if(e.code==='23505'||String(e.message).includes('UNIQUE constraint'))bad('El correo ya está registrado.',409);throw e}
@@ -66,10 +69,15 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production'}
    if(!u)bad('Inicia sesión para continuar.',401);
    if(method==='GET'&&path==='/api/mine')return send(await market.listings(u.id));
    if(method==='GET'&&path==='/api/orders')return send(await market.orders(u));
+   if(method==='GET'&&path==='/api/notifications')return send(await market.notifications(u));
+   const messages=path.match(/^\/api\/orders\/([a-f0-9-]+)\/messages$/);
+   if(method==='GET'&&messages)return send(await market.messages(u,messages[1]));
    if(method==='POST'){
     limit('write:'+u.id,120,60000);
     const b=await body(req);
     if(path==='/api/listings')return send(await market.publish(u,b),201);
+    if(path==='/api/notifications/read')return send(await market.readNotifications(u));
+    if(messages)return send(await market.sendMessage(u,messages[1],b.text),201);
     const route=path.match(/^\/api\/(listings|orders)\/([a-f0-9-]+)\/(request|toggle|action)$/);
     if(route){const [,type,id,cmd]=route;
      if(type==='listings'&&cmd==='toggle')return send(await market.toggle(u,id,b.active));
@@ -84,5 +92,7 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production'}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  if(process.env.NODE_ENV==='production'&&!process.env.DATABASE_URL)throw new Error('DATABASE_URL required for production');
- const server=await makeServer();server.listen(Number(process.env.PORT||3000),'0.0.0.0',()=>console.log('RindeYa listo'));
+ if(process.env.NODE_ENV==='production'&&!process.env.BETA_INVITE)throw new Error('BETA_INVITE required for private beta');
+ const db=await openDb();const server=await makeServer({db});server.listen(Number(process.env.PORT||3000),'0.0.0.0',()=>console.log('RindeYa listo'));
+ process.once('SIGTERM',()=>server.close(async()=>{await db.close();process.exit(0)}));
 }
