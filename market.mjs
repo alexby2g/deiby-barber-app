@@ -90,7 +90,7 @@ export function marketplace(db){
    await notify(q,l.owner_id,orderId,'request','Nueva solicitud: '+l.title);
    return {id:orderId,status:'pending',recipient:l.owner_id};
   })},
-  async orders(user){const rows=await q("SELECT o.*, l.kind,(SELECT COUNT(*) FROM ry_messages msg LEFT JOIN ry_chat_reads cr ON cr.order_id=msg.order_id AND cr.user_id=? WHERE msg.order_id=o.id AND msg.sender_id<>? AND (cr.through_at IS NULL OR msg.created_at>cr.through_at OR (msg.created_at=cr.through_at AND msg.id>cr.through_id))) AS unread_messages,(SELECT status FROM ry_disputes WHERE order_id=o.id) AS dispute_status,COALESCE(d.title,l.title) AS title,l.owner_id,COALESCE(d.pickup,l.pickup) AS pickup,CASE WHEN d.order_id IS NULL THEN l.expires ELSE d.expires END AS expires,COALESCE(d.city,l.city) AS city,u.name AS buyer,s.name AS seller FROM ry_orders o JOIN ry_listings l ON l.id=o.listing_id LEFT JOIN ry_order_details d ON d.order_id=o.id JOIN ry_users u ON u.id=o.buyer_id JOIN ry_users s ON s.id=l.owner_id WHERE o.buyer_id=? OR l.owner_id=? ORDER BY o.updated_at DESC LIMIT 300",user.id,user.id,user.id,user.id);
+  async orders(user){const rows=await q("SELECT o.*, l.kind,pay.status AS payment_status,(SELECT COUNT(*) FROM ry_messages msg LEFT JOIN ry_chat_reads cr ON cr.order_id=msg.order_id AND cr.user_id=? WHERE msg.order_id=o.id AND msg.sender_id<>? AND (cr.through_at IS NULL OR msg.created_at>cr.through_at OR (msg.created_at=cr.through_at AND msg.id>cr.through_id))) AS unread_messages,(SELECT status FROM ry_disputes WHERE order_id=o.id) AS dispute_status,COALESCE(d.title,l.title) AS title,l.owner_id,COALESCE(d.pickup,l.pickup) AS pickup,CASE WHEN d.order_id IS NULL THEN l.expires ELSE d.expires END AS expires,COALESCE(d.city,l.city) AS city,u.name AS buyer,s.name AS seller FROM ry_orders o JOIN ry_listings l ON l.id=o.listing_id LEFT JOIN ry_order_payments pay ON pay.order_id=o.id LEFT JOIN ry_order_details d ON d.order_id=o.id JOIN ry_users u ON u.id=o.buyer_id JOIN ry_users s ON s.id=l.owner_id WHERE o.buyer_id=? OR l.owner_id=? ORDER BY o.updated_at DESC LIMIT 300",user.id,user.id,user.id,user.id);
    const reviews=await q('SELECT order_id,stars FROM ry_reviews WHERE reviewer_id=?',user.id);const rated=new Map(reviews.map(r=>[r.order_id,r.stars]));
    return rows.map(o=>{const buyer=o.buyer_id===user.id;const confirmed=['accepted','picked_up','return_requested','completed'].includes(o.status);return {...o,my_rating:rated.get(o.id)||null,code:buyer&&o.status==='accepted'?o.code:undefined,pickup:confirmed?o.pickup:undefined}});
   },
@@ -141,8 +141,10 @@ export function marketplace(db){
     next='accepted';
    }else if(action==='decline'&&seller&&o.status==='pending'){next='declined';
    }else if(action==='cancel'&&(seller||buyer)&&['pending','accepted'].includes(o.status)){
+    if(o.status==='accepted')await q("UPDATE ry_order_payments SET qr_image=NULL,status=CASE WHEN status='offered' THEN 'withdrawn' ELSE status END,updated_at=? WHERE order_id=?",Date.now(),id);
     if(o.status==='accepted'&&l.kind!=='rental')await q('UPDATE ry_listings SET stock=stock+? WHERE id=?',o.qty,l.id);next='cancelled';
    }else if(action==='pickup'&&seller&&o.status==='accepted'){
+    const payment=await row(q,'SELECT status FROM ry_order_payments WHERE order_id=?',id);if(payment&&['offered','reported'].includes(payment.status))err('Antes de entregar, confirma el abono QR declarado o acuerda retirar el QR sin pago. Si hay diferencias, abre un reclamo.',409);
     if(String(code)!==o.code)err('Código de entrega incorrecto.',409);
     if(l.kind==='rental'){
      if(today()<o.start_date||today()>o.end_date)err('La entrega debe realizarse dentro de las fechas reservadas.');

@@ -334,3 +334,7 @@ dialog .close .ui-icon{width:20px;height:20px}
  .listing .original{display:block;line-height:1.25;margin-top:2px}
 }
 @media(max-width:360px){.hero-copy{padding:15px}.hero h1{font-size:33px}}
+
+/* Private, order-specific QR collection and accessible legal pages. */
+.legal{max-width:890px}.legal h2{font-size:20px;margin:24px 0 9px}.legal h2:first-child{margin-top:0}.legal p{line-height:1.65}.legal-brand{display:flex;align-items:center;gap:9px;font-size:24px;font-weight:700;text-decoration:none}.legal-brand img{border-radius:12px}.legal a,.legal-brand,dialog a:not(.btn){color:var(--forest);text-decoration:underline;text-underline-offset:3px}.legal-brand{text-decoration:none}.pay-total{display:grid;gap:3px;padding:16px;background:var(--sage);border:1px solid var(--line);border-radius:13px;margin:15px 0}.pay-total strong{font-size:29px;letter-spacing:-.8px;color:var(--forest)}.qr-card{display:grid;gap:10px;margin:14px 0}.bank-qr{display:block;max-width:100%;width:min(100%,320px);height:auto;max-height:390px;object-fit:contain;margin:0 auto;padding:12px;background:#fff;border:1px solid #d9e2d9;border-radius:12px}.qr-card a{text-decoration:none}#qr-preview:empty{display:none}.legal .panel{padding:clamp(17px,4vw,30px)}.legal-footer{text-align:center;padding:0 20px 105px;color:var(--muted);font-size:13px}.legal-footer a{color:var(--forest)}
+@media(min-width:950px){.legal-footer{padding-bottom:30px}}

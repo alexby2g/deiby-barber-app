@@ -80,8 +80,8 @@ test('API HTTP: cuentas independientes, cookies, operación completa',async t=>{
  const db=await openDb({url:'',filename:':memory:'});const server=await makeServer({db,secure:false});await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(async()=>{await new Promise(r=>server.close(r));db.close()});
  const root='http://127.0.0.1:'+server.address().port+'/api/';
  const call=async(path,b,cookie)=>{const r=await fetch(root+path,{method:b===undefined?'GET':'POST',headers:{...(b===undefined?{}:{'Content-Type':'application/json'}),...(cookie?{Cookie:cookie}:{})},body:b===undefined?undefined:JSON.stringify(b)});return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}};
- const seller=await call('register',{name:'Vendedor',email:'seller@example.test',password:'testing-12345',city:'Trinidad'});
- const buyer=await call('register',{name:'Comprador',email:'buyer@example.test',password:'testing-12345',city:'Trinidad'});
+ const seller=await call('register',{termsAccepted:true,termsVersion:'2026-12-18-v1',name:'Vendedor',email:'seller@example.test',password:'testing-12345',city:'Trinidad'});
+ const buyer=await call('register',{termsAccepted:true,termsVersion:'2026-12-18-v1',name:'Comprador',email:'buyer@example.test',password:'testing-12345',city:'Trinidad'});
  assert.equal(seller.status,201);assert.equal(buyer.status,201);
  assert.equal((await call('me',undefined,buyer.cookie)).data.name,'Comprador');
  const data={kind:'offer',title:'Liquidación',description:'Artículo nuevo',city:'Trinidad',category:'Otros',price:2500,original:5000,stock:1,pickup:'Local de prueba'};
@@ -122,7 +122,7 @@ test('beta por invitación y configuración sin revelar el código',async t=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(async()=>{await new Promise(r=>server.close(r));db.close()});
  const root='http://127.0.0.1:'+server.address().port+'/api/';
  const config=await (await fetch(root+'config')).json();assert.equal(config.inviteRequired,true);assert.ok(!JSON.stringify(config).includes('private-test-code'));
- const post=invite=>fetch(root+'register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Test',email:'invite@example.test',city:'Trinidad',password:'testing-12345',invite})});
+ const post=invite=>fetch(root+'register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({termsAccepted:true,termsVersion:'2026-12-18-v1',name:'Test',email:'invite@example.test',city:'Trinidad',password:'testing-12345',invite})});
  assert.equal((await post('wrong')).status,403);assert.equal((await post('private-test-code')).status,201);
 });
 test('ubicación: redondea coordenadas y no devuelve dirección de retiro públicamente',async t=>{
@@ -184,7 +184,7 @@ test('HTTP: administración no expuesta a usuarios normales y PWA servida',async
  const url='http://127.0.0.1:'+server.address().port;const m=await fetch(url+'/manifest.webmanifest');assert.equal(m.status,200);assert.equal((await m.json()).name,'RindeYa');
  assert.equal((await fetch(url+'/sw.js')).status,200);assert.equal((await fetch(url+'/icon-192.png')).status,200);
  assert.equal((await fetch(url+'/api/admin')).status,401);
- const u=await fetch(url+'/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Usuario',email:'user@test.example',password:'test-123456789',city:'Trinidad'})});
+ const u=await fetch(url+'/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({termsAccepted:true,termsVersion:'2026-12-18-v1',name:'Usuario',email:'user@test.example',password:'test-123456789',city:'Trinidad'})});
  assert.equal(u.status,201);const cookie=u.headers.get('set-cookie').split(';')[0];assert.equal((await fetch(url+'/api/admin',{headers:{Cookie:cookie}})).status,403);
  const c=await fetch(url+'/api/admin/claim',{method:'POST',headers:{'Content-Type':'application/json',Cookie:cookie},body:JSON.stringify({code:'wrong'})});assert.equal(c.status,403);
 });
@@ -231,7 +231,7 @@ test('calendario: bloqueo autorizado, privacidad y conflictos con aceptaciones',
 test('HTTP 0.5: galería, calendario y edición protegidos',async t=>{
  const db=await openDb({url:'',filename:':memory:'});const server=await makeServer({db,secure:false,invite:''});await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(async()=>{await new Promise(r=>server.close(r));db.close()});
  const root='http://127.0.0.1:'+server.address().port+'/api/';const call=async(path,b,cookie)=>{const r=await fetch(root+path,{method:b===undefined?'GET':'POST',headers:{...(b===undefined?{}:{'Content-Type':'application/json'}),...(cookie?{Cookie:cookie}:{})},body:b===undefined?undefined:JSON.stringify(b)});return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}};
- const user=await call('register',{name:'Prueba',email:'gallery@example.test',password:'testing-12345',city:'Trinidad'});const photo='data:image/png;base64,YQ==';const l=await call('listings',{kind:'rental',title:'Taladro',description:'Herramienta',city:'Trinidad',category:'Otros',price:2500,pickup:'Privado',images:[photo,photo]},user.cookie);assert.equal(l.status,201);const base='listings/'+l.data.id;
+ const user=await call('register',{termsAccepted:true,termsVersion:'2026-12-18-v1',name:'Prueba',email:'gallery@example.test',password:'testing-12345',city:'Trinidad'});const photo='data:image/png;base64,YQ==';const l=await call('listings',{kind:'rental',title:'Taladro',description:'Herramienta',city:'Trinidad',category:'Otros',price:2500,pickup:'Privado',images:[photo,photo]},user.cookie);assert.equal(l.status,201);const base='listings/'+l.data.id;
  assert.equal((await call(base+'/edit')).status,401);assert.equal((await call(base+'/edit',undefined,user.cookie)).data.pickup,'Privado');
  assert.equal((await call(base+'/availability')).data.own,false);const d=today();assert.equal((await call(base+'/availability',{start:d,end:d},user.cookie)).status,200);
  const publicCal=(await call(base+'/availability')).data;assert.equal(publicCal.blocks.length,1);assert.equal(publicCal.blocks[0].id,undefined);
@@ -283,7 +283,7 @@ test('estadísticas reales de operaciones completadas por periodo y fecha de Bol
 test('HTTP 0.6: negocio público, programación y estadísticas autenticadas',async t=>{
  const db=await openDb({url:'',filename:':memory:'});const server=await makeServer({db,secure:false,invite:''});await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(async()=>{await new Promise(r=>server.close(r));db.close()});
  const root='http://127.0.0.1:'+server.address().port+'/api/';const call=async(path,b,cookie)=>{const r=await fetch(root+path,{method:b===undefined?'GET':'POST',headers:{...(b===undefined?{}:{'Content-Type':'application/json'}),...(cookie?{Cookie:cookie}:{})},body:b===undefined?undefined:JSON.stringify(b)});return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}};
- const a=await call('register',{name:'Comerciante',email:'shop@example.test',password:'testing-12345',city:'Trinidad'});assert.equal(a.status,201);assert.equal((await call('my-stats')).status,401);assert.equal((await call('my-business')).status,401);
+ const a=await call('register',{termsAccepted:true,termsVersion:'2026-12-18-v1',name:'Comerciante',email:'shop@example.test',password:'testing-12345',city:'Trinidad'});assert.equal(a.status,201);assert.equal((await call('my-stats')).status,401);assert.equal((await call('my-business')).status,401);
  const b={name:'Mercado',kind:'Tienda',city:'Trinidad',description:'Prueba',visible:true};assert.equal((await call('my-business',b,a.cookie)).status,200);assert.equal((await call('business/'+a.data.id)).data.profile.name,'Mercado');
  const now=Date.now();const l=await call('listings',{kind:'offer',title:'Programada',description:'Prueba',city:'Trinidad',category:'Otros',price:1500,stock:1,pickup:'Privado',startsAt:now+3600000,expires:now+7200000},a.cookie);assert.equal(l.status,201);assert.equal((await call('listings')).data.length,0);assert.equal((await call('business/'+a.data.id)).data.listings.length,0);assert.equal((await call('mine',undefined,a.cookie)).data.length,1);
  assert.equal((await call('my-stats?days=90',undefined,a.cookie)).data.days,90);assert.equal((await call('admin/business/'+a.data.id,{hidden:true,reason:'No permitido'},a.cookie)).status,403);assert.equal((await call('my-business',{...b,visible:false},a.cookie)).status,200);assert.equal((await call('business/'+a.data.id)).status,404);

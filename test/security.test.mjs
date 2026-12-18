@@ -7,7 +7,7 @@ import {makeServer} from '../server.mjs';
 import {subscription} from '../push.mjs';
 async function fixture(t,options={}){const db=await openDb({url:'',filename:':memory:'});const server=await makeServer({db,secure:false,invite:'beta-test',...options});await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(async()=>{await new Promise(r=>server.close(r));db.close()});const url='http://127.0.0.1:'+server.address().port+'/api/';
  const call=async(path,b,cookie)=>{const r=await fetch(url+path,{method:b===undefined?'GET':'POST',headers:{...(b===undefined?{}:{'Content-Type':'application/json'}),...(cookie?{Cookie:cookie}:{})},body:b===undefined?undefined:JSON.stringify(b)});return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}};
- const register=email=>call('register',{name:'Prueba',email,city:'Trinidad',password:'password-test-1',invite:'beta-test'});return {db,call,register}}
+ const register=email=>call('register',{termsAccepted:true,termsVersion:'2026-12-18-v1',name:'Prueba',email,city:'Trinidad',password:'password-test-1',invite:'beta-test'});return {db,call,register}}
 const pwd='password-test-1';
 test('recuperación: código hash, reemplazo, un solo uso y revocación de todas las sesiones',async t=>{const {db,call,register}=await fixture(t);const email='recovery@example.test';const a=await register(email),b=await call('login',{email,password:pwd});assert.equal(a.status,201);assert.equal(b.status,200);
  assert.equal((await call('security/recovery',{current:'incorrect-password'},a.cookie)).status,401);
