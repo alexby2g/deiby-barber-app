@@ -1,2 +1,0 @@
-ALTER TABLE booking_requests ADD COLUMN IF NOT EXISTS proposed_barber_id uuid REFERENCES barbers(id), ADD COLUMN IF NOT EXISTS proposed_service_id uuid REFERENCES services(id), ADD COLUMN IF NOT EXISTS proposed_at timestamptz, ADD COLUMN IF NOT EXISTS proposed_price numeric(12,2), ADD COLUMN IF NOT EXISTS proposed_duration integer, ADD COLUMN IF NOT EXISTS proposal_version uuid;
-INSERT INTO schema_migrations(version) VALUES ('016_booking_proposals') ON CONFLICT DO NOTHING;

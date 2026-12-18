@@ -1,0 +1,88 @@
+import {createServer} from 'node:http';
+import {randomUUID,randomBytes,createHash,scrypt,timingSafeEqual} from 'node:crypto';
+import {promisify} from 'node:util';
+import {readFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {openDb} from './db.mjs';
+import {marketplace,Problem} from './market.mjs';
+const derive=promisify(scrypt);
+const hash=t=>createHash('sha256').update(t).digest('hex');
+const passwordHash=async(p,salt=randomBytes(16).toString('hex'))=>salt+':'+(await derive(p,salt,64)).toString('hex');
+const checkPassword=async(p,s)=>{const [salt,h]=s.split(':');return timingSafeEqual(Buffer.from((await passwordHash(p,salt)).split(':')[1],'hex'),Buffer.from(h,'hex'))};
+const bad=(m,s=400)=>{throw new Problem(m,s)};
+const clean=(v,n=80)=>{if(typeof v!=='string'||!v.trim()||v.trim().length>n)bad('Completa los datos solicitados.');return v.trim()};
+const emailOf=v=>{const email=clean(v,150).toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))bad('Correo inválido.');return email};
+const passOf=v=>{if(typeof v!=='string'||v.length<10||v.length>128)bad('Usa una contraseña de 10 a 128 caracteres.');return v};
+const sessionCookie=(token,age,secure)=>'ry_session='+token+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+age+(secure?'; Secure':'');
+async function body(req){
+ if(!String(req.headers['content-type']).startsWith('application/json'))bad('Se requiere JSON.',415);
+ let size=0,parts=[];
+ for await(const chunk of req){size+=chunk.length;if(size>1100000)bad('Archivo o solicitud demasiado grande.',413);parts.push(chunk)}
+ try{const b=JSON.parse(Buffer.concat(parts));if(!b||typeof b!=='object'||Array.isArray(b))bad('Datos inválidos.');return b}catch{bad('Datos inválidos.')}
+}
+const files={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8']};
+export async function makeServer({db,secure=process.env.NODE_ENV==='production'}={}) {
+ db??=await openDb();const market=marketplace(db);
+ const rates=new Map();
+ function limit(key,max,ms){const now=Date.now();if(rates.size>5000)for(const [k,v] of rates)if(v.until<=now)rates.delete(k);if(rates.size>10000)rates.clear();let x=rates.get(key);if(!x||x.until<=now)x={count:0,until:now+ms};rates.set(key,x);if(++x.count>max)bad('Demasiados intentos, espera unos minutos.',429)}
+ async function user(req){const raw=(req.headers.cookie||'').match(/(?:^|;\s*)ry_session=([a-f0-9]{64})(?:;|$)/)?.[1];if(!raw)return null;const rows=await db.query('SELECT u.id,u.name,u.email,u.city FROM ry_sessions s JOIN ry_users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?',hash(raw),Date.now());return rows[0]||null}
+ async function session(res,u){const token=randomBytes(32).toString('hex');await db.query('DELETE FROM ry_sessions WHERE expires<=?',Date.now());await db.query('INSERT INTO ry_sessions(token,user_id,expires) VALUES(?,?,?)',hash(token),u.id,Date.now()+7*86400000);res.setHeader('Set-Cookie',sessionCookie(token,604800,secure))}
+ const srv=createServer(async(req,res)=>{
+  res.setHeader('X-Content-Type-Options','nosniff');
+  res.setHeader('X-Frame-Options','DENY');
+  res.setHeader('Referrer-Policy','no-referrer');
+  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  res.setHeader('Cache-Control','no-store');
+  const send=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))};
+  try{
+   const path=new URL(req.url,'http://local').pathname,method=req.method;
+   if(method==='GET'&&path==='/healthz'){await db.query('SELECT 1');return send({ok:true,app:'RindeYa'})}
+   if(method==='GET'&&files[path]){const [f,type]=files[path];res.writeHead(200,{'Content-Type':type});return res.end(await readFile(new URL('./public/'+f,import.meta.url)))}
+   if(method==='GET'&&path==='/api/listings')return send(await market.listings());
+   const image=path.match(/^\/api\/images\/([a-f0-9-]+)$/);
+   if(method==='GET'&&image){const item=await market.image(image[1]);if(!item?.image)bad('Foto no encontrada.',404);const [,type,encoded]=item.image.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/)||[];if(!encoded)bad('Foto inválida.',404);res.writeHead(200,{'Content-Type':type,'Cache-Control':'public,max-age=3600'});return res.end(Buffer.from(encoded,'base64'))}
+   if(method==='POST'){
+    // Same-origin requests only, plus JSON requirement; cookies never exposed to JavaScript.
+    if(req.headers['sec-fetch-site']==='cross-site')bad('Origen no permitido.',403);
+    if(req.headers.origin){let host;try{host=new URL(req.headers.origin).host}catch{bad('Origen no permitido.',403)}if(host!==req.headers.host)bad('Origen no permitido.',403)}
+    if(path==='/api/register'||path==='/api/login'){
+     limit('auth:'+req.socket.remoteAddress,30,600000);
+     const b=await body(req),email=emailOf(b.email),password=passOf(b.password);
+     if(path==='/api/register'){
+      const u={id:randomUUID(),name:clean(b.name),email,city:clean(b.city)};
+      if((await db.query('SELECT id FROM ry_users WHERE email=?',email)).length)bad('El correo ya está registrado.',409);
+      try{await db.query('INSERT INTO ry_users(id,name,email,password,city,created_at) VALUES(?,?,?,?,?,?)',u.id,u.name,u.email,await passwordHash(password),u.city,Date.now())}catch(e){if(e.code==='23505'||String(e.message).includes('UNIQUE constraint'))bad('El correo ya está registrado.',409);throw e}
+      await session(res,u);return send(u,201);
+     }
+     const u=(await db.query('SELECT id,name,email,password,city FROM ry_users WHERE email=?',email))[0];
+     if(!u||!await checkPassword(password,u.password))bad('Correo o contraseña incorrectos.',401);
+     delete u.password;await session(res,u);return send(u);
+    }
+    if(path==='/api/logout'){await body(req);const raw=(req.headers.cookie||'').match(/(?:^|;\s*)ry_session=([a-f0-9]{64})(?:;|$)/)?.[1];if(raw)await db.query('DELETE FROM ry_sessions WHERE token=?',hash(raw));res.setHeader('Set-Cookie',sessionCookie('',0,secure));return send({ok:true})}
+   }
+   const u=await user(req);
+   if(method==='GET'&&path==='/api/me')return send(u);
+   if(!path.startsWith('/api/'))bad('Página no encontrada.',404);
+   if(!u)bad('Inicia sesión para continuar.',401);
+   if(method==='GET'&&path==='/api/mine')return send(await market.listings(u.id));
+   if(method==='GET'&&path==='/api/orders')return send(await market.orders(u));
+   if(method==='POST'){
+    limit('write:'+u.id,120,60000);
+    const b=await body(req);
+    if(path==='/api/listings')return send(await market.publish(u,b),201);
+    const route=path.match(/^\/api\/(listings|orders)\/([a-f0-9-]+)\/(request|toggle|action)$/);
+    if(route){const [,type,id,cmd]=route;
+     if(type==='listings'&&cmd==='toggle')return send(await market.toggle(u,id,b.active));
+     if(type==='listings'&&cmd==='request')return send(await market.request(u,id,b),201);
+     if(type==='orders'&&cmd==='action'){if(b.action==='pickup')limit('pickup:'+u.id+':'+id,8,300000);return send(await market.action(u,id,b.action,b.code))}
+    }
+   }
+   bad('Ruta no encontrada.',404);
+  }catch(e){if(!e.status)console.error(e.message);if(!res.headersSent)send({error:e.status?e.message:'No se pudo completar la operación.'},e.status||500);else res.end()}
+ });
+ return srv;
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ if(process.env.NODE_ENV==='production'&&!process.env.DATABASE_URL)throw new Error('DATABASE_URL required for production');
+ const server=await makeServer();server.listen(Number(process.env.PORT||3000),'0.0.0.0',()=>console.log('RindeYa listo'));
+}

@@ -1,0 +1,9 @@
+{
+  "name": "rindeya",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=24"},
+  "scripts": {"start": "node server.mjs", "test": "node --test"},
+  "optionalDependencies": {"pg": "^8.16.0"}
+}

@@ -1,14 +1,24 @@
-# DEIBY BARBER · Digital Experience 0.2.1
-Prototipo independiente de AGR Studio, sin modificar Keyu ni la versión 0.1.
+# RindeYa — versión inicial 0.1
+**Alquila. Ahorra. Aprovecha.** Un marketplace para generar ingresos con bienes que no se usan y productos en promoción, incluidas comidas del día. Bolivia, moneda Bs, hora America/La_Paz.
 
-## Uso
-Abrir `index.html` en navegador. Para probar PWA, ejecutar `python -m http.server 8080` desde esta carpeta y abrir http://localhost:8080. Para instalación en un teléfono se requiere alojamiento HTTPS y navegador compatible. El archivo HTML autónomo que se entrega aparte incluye imágenes incorporadas y no es instalable como PWA.
+## Ejecutar
+Node.js 24 o superior. `npm install` (pg se usa en modo Postgres); `npm start`. Abrir http://localhost:3000. Por defecto usa un SQLite local privado, con datos persistentes entre reinicios. `npm test` ejecuta pruebas sin servicios externos.
 
-## Demostración
-Cambiar perfil en la barra lateral (computadora) o selector superior (móvil). DB CLIENT crea una cita, DB PRO la confirma y completa (elegir el profesional correcto), Club DB suma la visita del cliente y DB BUSINESS refleja el ingreso. También se pueden generar pedidos de ropa y marcarlos entregados, reservar un turno gamer, registrar egresos y modificar precios y duración de servicios. Los horarios evitan solapamientos en la misma agenda local. Datos guardados en localStorage del mismo navegador. Reiniciar demo en computadora o borrar almacenamiento para restablecer.
+Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunca el de barbería, y NODE_ENV=production. El arranque aplica schema.sql (idempotente en esta versión; migraciones versionadas en la siguiente). PORT se lee del entorno. GET /healthz verifica la conexión. La rama y subdirectorio son independientes del proyecto anterior; no cambiar el despliegue principal hasta aprobar la prueba. No almacenar secretos en Git.
 
-## Límites
-HTML/CSS/JavaScript sin dependencias externas: se eligió para validar el concepto sin instalaciones. No es todavía Quasar/Vue/Capacitor ni tiene backend, autenticación, permisos reales, sincronización entre dispositivos, cobros, notificaciones ni publicación. Los precios, nombres, comisiones, horarios y beneficios son ejemplos, no datos reales de Deiby Barber. La caja solo refleja operaciones de la simulación y no descuenta comisiones. No usar con datos de clientes reales. Antes de producción validar requisitos, privacidad, autorización de uso de imágenes, servicios y precios, y conectar API/base de datos. Migración a Quasar + Vue y Capacitor prevista después de aprobación.
+## Reglas
+- Una cuenta puede publicar, comprar y alquilar. Se valida autorización en el servidor.
+- Alquiler de una sola unidad por publicación, con precio diario y garantía opcional (no se cobra en la app). Fechas inclusivas. Solicitud pendiente no bloquea fechas: aceptación atómica bloquea la disponibilidad. Las solicitudes competidoras no pueden confirmarse. Un producto entregado y no devuelto bloquea nuevas confirmaciones.
+- Venta y comida: el vendedor acepta o rechaza. Se descuenta el stock al aceptar y se restaura al cancelar antes de entrega. Las ofertas vencidas dejan de aparecer y no pueden aceptarse o entregarse. Alimentos deben tener límite de retiro de hasta 24 h, aptitud de consumo confirmada y descripción informativa.
+- El cliente recibe código de entrega después de aceptar; vendedor valida código. Alquiler: cliente solicita devolución y dueño confirma.
+- Los estados de la compra y la bandeja del vendedor son los mismos registros. No se genera ingreso por una solicitud pendiente. Mis ingresos suma los valores acordados de operaciones completadas, no dinero verificado ni saldo transferible.
+- Publicaciones y órdenes se conservan; no se elimina el historial al pausar una publicación. La dirección de retiro se muestra únicamente a las partes después de aceptar.
 
-## Corrección 0.2.1
-Reservas administrativas en tarjetas adaptables, acciones debajo de los datos de cada cita, ajustes de formularios y navegación en pantallas pequeñas. Se conserva la clave localStorage db02 y las reglas de negocio.
+## Pendientes antes de lanzar públicamente
+- Prueba de integración de PostgreSQL/Neon en entorno aislado, migraciones versionadas y despliegue piloto.
+- Verificación de correo y recuperación de contraseña, moderación/denuncias, revisión de identidad y permisos comerciales, términos, privacidad, límites y requisitos locales; reforzar sesiones/rate limiting para múltiples instancias y proxy.
+- Imágenes actualmente almacenadas en la base de datos para el piloto; migrar a R2 con acceso seguro.
+- Chat, propuestas de otra fecha, calendario visual, vencimiento/cancelación automática de solicitudes, publicación recurrente, calificaciones, notificaciones push, gestión de disputas/daños, panel administrador.
+- Pagos: se acuerdan directamente entre las partes, sin pasarela, comisiones ni retención de garantía. No aceptar datos de tarjetas o comprobantes sensibles en la app. Definir pagos, garantías y reglas de recuperación antes de lanzar.
+- Revisar políticas de alimentos aptos para consumo y productos permitidos; la declaración del vendedor no constituye verificación sanitaria.
+- APK y PWA instalable pendientes; esta es una web responsive. Sin datos de clientes de barbería reutilizados.
