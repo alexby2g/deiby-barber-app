@@ -11,6 +11,7 @@ import {commerce} from './business.mjs';
 import {trustService} from './trust.mjs';
 import {growthService} from './growth.mjs';
 import {commercialService} from './commercial.mjs';
+import {operationsService} from './operations.mjs';
 import {financeService} from './finance.mjs';
 import {warehouseService} from './warehouse.mjs';
 import {hubService,HUB_PILOT_VERSION} from './hub.mjs';
@@ -30,9 +31,9 @@ async function body(req,max=1100000){
  for await(const chunk of req){size+=chunk.length;if(size>max)bad('Archivo o solicitud demasiado grande.',413);parts.push(chunk)}
  try{const b=JSON.parse(Buffer.concat(parts));if(!b||typeof b!=='object'||Array.isArray(b))bad('Datos inválidos.');return b}catch{bad('Datos inválidos.')}
 }
-const files={'/terms.html':['terms.html','text/html; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/manifest.webmanifest':['manifest.webmanifest','application/manifest+json'],'/sw.js':['sw.js','text/javascript; charset=utf-8'],'/icon-192.png':['icon-192.png','image/png'],'/icon-512.png':['icon-512.png','image/png'],'/offline.html':['offline.html','text/html; charset=utf-8'],'/logo.svg':['logo.svg','image/svg+xml'],'/ui-icons.svg':['ui-icons.svg','image/svg+xml'],'/hero-community.webp':['hero-community.webp','image/webp'],'/dm-sans-regular.woff':['dm-sans-regular.woff','font/woff'],'/dm-sans-bold.woff':['dm-sans-bold.woff','font/woff'],'/dm-sans-OFL.txt':['dm-sans-OFL.txt','text/plain; charset=utf-8']};
+const files={'/document.css':['document.css','text/css; charset=utf-8'],'/document.js':['document.js','text/javascript; charset=utf-8'],'/terms.html':['terms.html','text/html; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/manifest.webmanifest':['manifest.webmanifest','application/manifest+json'],'/sw.js':['sw.js','text/javascript; charset=utf-8'],'/icon-192.png':['icon-192.png','image/png'],'/icon-512.png':['icon-512.png','image/png'],'/offline.html':['offline.html','text/html; charset=utf-8'],'/logo.svg':['logo.svg','image/svg+xml'],'/ui-icons.svg':['ui-icons.svg','image/svg+xml'],'/hero-community.webp':['hero-community.webp','image/webp'],'/dm-sans-regular.woff':['dm-sans-regular.woff','font/woff'],'/dm-sans-bold.woff':['dm-sans-bold.woff','font/woff'],'/dm-sans-OFL.txt':['dm-sans-OFL.txt','text/plain; charset=utf-8']};
 export async function makeServer({db,secure=process.env.NODE_ENV==='production',invite=process.env.BETA_INVITE||'',pushOptions}={}) {
- db??=await openDb();const market=marketplace(db),admin=administration(db),push=pushService(db,pushOptions),business=commerce(db,market),trust=trustService(db,admin),growth=growthService(db,market,business,admin),commercial=commercialService(db,admin),payments=paymentService(db),hub=hubService(db,admin),warehouse=warehouseService(db,admin),finance=financeService(db,admin);
+ db??=await openDb();const market=marketplace(db),admin=administration(db),push=pushService(db,pushOptions),business=commerce(db,market),trust=trustService(db,admin),growth=growthService(db,market,business,admin),commercial=commercialService(db,admin),payments=paymentService(db),hub=hubService(db,admin),warehouse=warehouseService(db,admin),finance=financeService(db,admin),operations=operationsService(db,admin);
  const rates=new Map();
  function limit(key,max,ms){const now=Date.now();if(rates.size>5000)for(const [k,v] of rates)if(v.until<=now)rates.delete(k);if(rates.size>10000)rates.clear();let x=rates.get(key);if(!x||x.until<=now)x={count:0,until:now+ms};rates.set(key,x);if(++x.count>max)bad('Demasiados intentos, espera unos minutos.',429)}
  const rawSession=req=>(req.headers.cookie||'').match(/(?:^|;\s*)ry_session=([a-f0-9]{64})(?:;|$)/)?.[1];
@@ -49,8 +50,8 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
   const send=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))};
   try{
    const url=new URL(req.url,'http://local'),path=url.pathname,method=req.method;
-   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.13.0'});
-   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,pushPublicKey:push.publicKey,termsVersion:TERMS_VERSION,hubPilotVersion:HUB_PILOT_VERSION,version:'0.13.0'});
+   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.14.0'});
+   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,pushPublicKey:push.publicKey,termsVersion:TERMS_VERSION,hubPilotVersion:HUB_PILOT_VERSION,version:'0.14.0'});
    if(method==='GET'&&files[path]){const [f,type]=files[path];res.writeHead(200,{'Content-Type':type});return res.end(await readFile(new URL('./public/'+f,import.meta.url)))}
    if(method==='GET'&&path==='/api/listings')return send(await market.listings());
    if(method==='GET'&&path==='/api/businesses')return send(await business.directory());
@@ -120,6 +121,15 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
    if(method==='GET'&&payment)return send(await payments.details(u,payment[1]));
    if(method==='GET'&&qrImage){const data=await payments.image(u,qrImage[1],qrImage[2]);const [,type,encoded]=data.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/)||[];if(!encoded)bad('QR no disponible.',404);res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store, private','Content-Disposition':'inline'});return res.end(Buffer.from(encoded,'base64'))}
 
+   const operationsDoc=path.match(/^\/api\/admin\/operations\/document\/(plan|agreement|label|move|settlement)\/([a-f0-9-]+)$/);
+   const operationsQr=path.match(/^\/api\/admin\/operations\/qr\/([a-f0-9-]+)$/);
+   const ownerTrack=path.match(/^\/api\/hub\/([a-f0-9-]+)\/(track|summary)$/);
+   const sendPrivate=(content,type)=>{res.writeHead(200,{'Content-Type':type,'Cache-Control':'private, no-store'});res.end(content)};
+   if(method==='GET'&&path==='/api/admin/operations')return send(await operations.overview(u));
+   if(method==='GET'&&path==='/api/admin/operations/lookup')return send(await operations.lookup(u,url.searchParams.get('code')));
+   if(method==='GET'&&operationsDoc)return sendPrivate(await operations.document(u,operationsDoc[1],operationsDoc[2]),'text/html; charset=utf-8');
+   if(method==='GET'&&operationsQr)return sendPrivate(await operations.qr(u,operationsQr[1]),'image/svg+xml; charset=utf-8');
+   if(method==='GET'&&ownerTrack)return ownerTrack[2]==='track'?send(await operations.tracking(u,ownerTrack[1])):sendPrivate(await operations.ownerDocument(u,ownerTrack[1]),'text/html; charset=utf-8');
    const financeOp=path.match(/^\/api\/admin\/finance\/operations\/([a-f0-9-]+)$/);
    const financeVoid=path.match(/^\/api\/admin\/finance\/cash\/([a-f0-9-]+)\/void$/);
    if(method==='GET'&&path==='/api/admin/finance')return send(await finance.overview(u));

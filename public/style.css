@@ -360,3 +360,19 @@ dialog .close .ui-icon{width:20px;height:20px}
 .finance-record>div{min-width:0;overflow-wrap:anywhere}
 .finance-actions{flex-wrap:wrap;margin:.5rem 0 1rem}
 @media(max-width:600px){.finance-breakdown{grid-template-columns:repeat(2,minmax(0,1fr))}.finance-intro .flex{flex-wrap:wrap}.finance-stats .stat strong{font-size:1.2rem}.finance-record .btn{max-width:100%}}
+
+/* Private operational tracking and printable document links. */
+.document-link{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;white-space:normal;margin:3px 0}
+.tracking-steps{list-style:none;padding:0;margin:18px 0;display:grid;gap:14px}
+.tracking-steps li{border-left:3px solid var(--green);padding:4px 12px;display:grid;gap:3px}
+.tracking-steps li:last-child{border-left-color:var(--line)}
+.tracking-steps span{color:var(--muted);font-size:13px}
+.operations-tabs{flex-wrap:wrap}
+.operations-tabs button{min-width:124px}
+@media(max-width:600px){.operations-tabs button{min-width:116px}.document-link{max-width:100%}}
+#operations-lookup{max-width:none;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px 16px}
+#operations-lookup>label{grid-column:1;grid-row:1}
+#operations-lookup>button{grid-column:2;grid-row:1;margin:0}
+#operations-lookup>p,#operations-lookup>.form-error{grid-column:1/-1;margin:0}
+#operations-lookup>.form-error:empty{display:none}
+@media(max-width:600px){#operations-lookup{grid-template-columns:minmax(0,1fr)}#operations-lookup>button{grid-column:1;grid-row:auto}}

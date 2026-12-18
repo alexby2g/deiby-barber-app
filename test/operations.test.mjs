@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {openDb} from '../db.mjs';
+import {makeServer} from '../server.mjs';
+import {TERMS_VERSION} from '../payments.mjs';
+import {HUB_PILOT_VERSION} from '../hub.mjs';
+const sim={simulation:true,confirmed:true};
+async function setup(t){
+ const db=await openDb({url:'',filename:':memory:'}),server=await makeServer({db,secure:false,invite:''});await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(async()=>{await new Promise(r=>server.close(r));db.close()});
+ const root='http://127.0.0.1:'+server.address().port+'/api/';
+ const call=async(path,b,cookie)=>{const r=await fetch(root+path,{method:b===undefined?'GET':'POST',headers:{...(b===undefined?{}:{'Content-Type':'application/json'}),...(cookie?{Cookie:cookie}:{})},body:b===undefined?undefined:JSON.stringify(b)});const type=r.headers.get('content-type'),data=type?.includes('json')?await r.json():await r.text();return {status:r.status,data,type,cache:r.headers.get('cache-control'),cookie:r.headers.get('set-cookie')?.split(';')[0]}};
+ const register=name=>call('register',{name,email:name+'@example.test',password:'password-test-123',city:'Trinidad',termsAccepted:true,termsVersion:TERMS_VERSION});
+ const [owner,staff,other]=await Promise.all(['owner','staff','other'].map(register));
+ await db.query('INSERT INTO ry_admin_claim(id,token_hash,expires,claimed_by,claimed_at) VALUES(1,?,?,?,?)','test',Date.now()+100000,staff.data.id,Date.now());
+ const admin=(p,b)=>call('admin/'+p,b,staff.cookie);
+ const proposal=async(mode='consignment')=>{const p=await call('my-hub',{mode,category:'tools',title:'<script>Ficticio</script>',description:'Producto de demostración',city:'Trinidad',qty:4,confirmed:true,pilotVersion:HUB_PILOT_VERSION},owner.cookie);assert.equal(p.status,201);return p.data.id};
+ const createLot=async(mode,qty=3)=>{const r=await admin('warehouse/simulation',{...sim,mode,qty,title:'Lote <img src=x onerror=alert(1)>',zone:'SIM-A1',condition:'Buen estado de prueba'});assert.equal(r.status,201);return r.data};
+ const move=async(id,action,qty)=>{const x=await admin('warehouse/simulation/'+id+'/move',{...sim,action,qty,note:'Nota ficticia <script>escape</script>'});assert.equal(x.status,200);return (await admin('warehouse/simulation/'+id)).data.history[0].id};
+ return {db,call,owner,staff,other,admin,proposal,createLot,move};
+}
+test('documentos: propietario solo ve su propuesta y estado de planificación, sin notas privadas',async t=>{
+ const {db,call,owner,other,staff,admin,proposal}=await setup(t),id=await proposal();
+ const track=(cookie)=>call('hub/'+id+'/track',undefined,cookie),summary=(cookie)=>call('hub/'+id+'/summary',undefined,cookie);
+ assert.equal((await track()).status,401);assert.equal((await track(other.cookie)).status,404);assert.equal((await summary(other.cookie)).status,404);assert.equal((await track(staff.cookie)).status,404);
+ assert.equal((await track(owner.cookie)).data.planning.state,'none');
+ await admin('hub/'+id,{status:'viable',reason:'Evaluación favorable de práctica'});
+ const p=await admin('warehouse/plans',{proposalId:id,qty:2,zone:'Zona privada',notes:'Nota privada de administración',confirmed:true});assert.equal(p.status,201);
+ const d=await track(owner.cookie);assert.equal(d.data.planning.state,'prepared');assert.equal(d.data.planning.qty,2);assert.equal(d.data.physicalOperationsEnabled,false);assert.ok(!JSON.stringify(d.data).includes('Nota privada'));assert.ok(!JSON.stringify(d.data).includes('Zona privada'));
+ const doc=await summary(owner.cookie);assert.equal(doc.status,200);assert.match(doc.type,/text\/html/);assert.match(doc.cache,/no-store/);assert.match(doc.data,/Ficha preliminar preparada/);assert.match(doc.data,/&lt;script&gt;Ficticio/);assert.doesNotMatch(doc.data,/<script>Ficticio|Nota privada|Zona privada/);
+ const plan=await admin('operations/document/plan/'+p.data.id);assert.match(plan.data,/Nota privada de administración/);assert.match(plan.data,/BORRADOR/);
+ const agreement=await admin('operations/document/agreement/'+p.data.id);assert.match(agreement.data,/no contiene cláusulas acordadas/);assert.doesNotMatch(agreement.data,/Nota privada/);
+ assert.equal((await call('admin/operations/document/plan/'+p.data.id,undefined,owner.cookie)).status,403);
+ await call('hub/'+id+'/withdraw',{},owner.cookie);
+ assert.equal((await track(owner.cookie)).data.planning.state,'invalidated');assert.match((await admin('operations/document/plan/'+p.data.id)).data,/Ficha sin vigencia/);
+ assert.equal((await db.query('SELECT COUNT(*) AS n FROM ry_orders'))[0].n,0);
+});
+test('documentos: etiqueta QR privada, búsqueda exacta, acta inmutable y donación separada',async t=>{
+ const {db,call,owner,admin,createLot,move}=await setup(t),l=await createLot('donation');
+ assert.equal((await call('admin/operations',undefined,owner.cookie)).status,403);assert.equal((await call('admin/operations/qr/'+l.id)).status,401);
+ assert.equal((await call('admin/operations/qr/'+l.id,undefined,owner.cookie)).status,403);
+ const qr=await admin('operations/qr/'+l.id);assert.equal(qr.status,200);assert.match(qr.type,/image\/svg\+xml/);assert.match(qr.data,/<svg/);assert.doesNotMatch(qr.data,/http:\/\/rindeya|<script|Lote/);
+ const label=await admin('operations/document/label/'+l.id);assert.match(label.data,/SIMULACIÓN/);assert.match(label.data,new RegExp(l.code));assert.match(label.data,/&lt;img src=x onerror=alert\(1\)&gt;/);assert.match(label.data,/no es bancario/);
+ assert.equal((await admin('operations/lookup?code=wrong')).status,400);assert.equal((await admin('operations/lookup?code=SIM-0000000000000000')).status,404);
+ const lookup=await admin('operations/lookup?code='+l.code.toLowerCase());assert.equal(lookup.data.lot.id,l.id);
+ await move(l.id,'reserve',3);const m=await move(l.id,'donation_delivery',2),act=await admin('operations/document/move/'+m);assert.match(act.data,/Entrega solidaria ficticia/);assert.match(act.data,/Sin precio, comisión/);assert.match(act.data,/&lt;script&gt;escape/);assert.doesNotMatch(act.data,/<script>escape/);
+ await move(l.id,'release',1);assert.equal((await admin('operations/document/move/'+m)).data,act.data);
+ const list=(await admin('operations')).data;assert.equal(list.solidarity.length,1);assert.equal(list.solidarity[0].id,m);assert.equal(list.settlements.length,0);
+ assert.equal((await db.query('SELECT COUNT(*) AS n FROM ry_finance_sim_operations'))[0].n,0);
+});
+test('documentos: solo liquidaciones ficticias finalizadas, no altera registros',async t=>{
+ const {admin,createLot,move,db,call,owner}=await setup(t),l=await createLot('consignment',2);
+ await move(l.id,'reserve',2);const m=await move(l.id,'sale_delivery',2),rate=(await admin('finance/rates',{...sim,saleBps:1000,rentalBps:1500,storageCents:200})).data.id;
+ const o=await admin('finance/operations',{...sim,moveId:m,rateId:rate,priceCents:5000,storageDays:2});assert.equal(o.status,201);
+ const path='operations/document/settlement/'+o.data.id;assert.equal((await admin(path)).status,404);
+ const transition=status=>admin('finance/operations/'+o.data.id,{...sim,status,note:'Confirmación ficticia'});
+ await transition('received');assert.equal((await admin(path)).status,404);await transition('settled');
+ const d=await admin(path);assert.equal(d.status,200);assert.match(d.data,/Constancia de liquidación de práctica/);assert.match(d.data,/82,00/);assert.match(d.data,/No se transfirió dinero/);
+ assert.equal((await call('admin/'+path,undefined,owner.cookie)).status,403);assert.equal((await admin('operations')).data.settlements.length,1);
+ assert.equal((await db.query('SELECT COUNT(*) AS n FROM ry_order_payments'))[0].n,0);
+ assert.equal((await db.query('SELECT COUNT(*) AS n FROM ry_finance_sim_events'))[0].n,3);
+});
