@@ -77,3 +77,10 @@ Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunc
 - Administración: tarifas editables exclusivamente de referencia (iniciales Bs 0 por 1 día, Bs 5 por 3, Bs 10 por 7 y Bs 49 por mes Plus); habilitar/pausar nuevos pilotos, revisar solicitudes y cancelar pruebas. Los destacados continúan gratis en beta. Escenario bruto hipotético según actividad registrada, sin facturación ni ingresos reales.
 - Aplicar migrations/009.sql antes de desplegar. Agrega tablas de configuración y membresías, conservando los registros existentes.
 - Pendiente: proveedor de pago autorizado, conciliación, cobros, revisión legal antes del lanzamiento y APK firmada con prueba física.
+
+## Beta 0.9.1 — Identidad visual
+- Logotipo original de RindeYa (R ascendente), iconos coherentes, icono de aplicación renovado y tipografía DM Sans alojada localmente (SIL OFL).
+- Paleta suave de verde petróleo, salvia, crema y arena; modo oscuro opcional con preferencia local. Navegación superior en escritorio y barra inferior en móvil.
+- Inicio con fotografía editorial generada para ilustrar el comercio local (no representa una tienda real), buscador conectado al catálogo, accesos a guardados y negocios, y categorías más claras.
+- Refinamiento visual de tarjetas, formularios, diálogos, pedidos y administración. Sin cambios en el flujo comercial, cobros ni permisos.
+- No requiere migración de base de datos. Conserva los registros existentes.

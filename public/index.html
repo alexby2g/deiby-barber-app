@@ -1,8 +1,41 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RindeYa · Tu oportunidad está cerca</title><meta name="theme-color" content="#184c37"><meta name="description" content="Alquila lo que no usas, rescata alimentos y encuentra ofertas locales."><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" type="image/png" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>RindeYa · Haz rendir lo que tienes</title>
+  <meta name="theme-color" content="#f7f8f3">
+  <meta name="description" content="Alquila lo que no usas, rescata alimentos y encuentra ofertas locales.">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="preload" href="/dm-sans-regular.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
 <body>
-<header><div class="header-inner"><button class="brand" data-page="home" aria-label="RindeYa inicio"><span class="brand-mark">↗</span><span>Rinde<span class="brand-accent">Ya</span></span></button><div class="header-actions"><span id="city-label" class="city-label">Bolivia</span><button class="btn quiet notification-button" id="notification-button" aria-label="Notificaciones" hidden>🔔<span id="notification-badge"></span></button><button class="btn quiet" id="account-button">Ingresar</button></div></div></header>
+<header class="app-header">
+  <div class="header-inner">
+    <button class="brand" data-page="home" aria-label="RindeYa inicio">
+      <img class="brand-mark" src="/logo.svg" alt="" width="44" height="44">
+      <span class="brand-word">Rinde<span class="brand-accent">Ya</span></span>
+    </button>
+    <nav class="bottom-nav" aria-label="Navegación principal">
+      <button data-page="home"><span class="nav-icon"><svg aria-hidden="true" class="ui-icon"><use href="/ui-icons.svg#home"/></svg></span><span>Inicio</span></button>
+      <button data-page="explore"><span class="nav-icon"><svg aria-hidden="true" class="ui-icon"><use href="/ui-icons.svg#search"/></svg></span><span>Explorar</span></button>
+      <button class="nav-create" data-page="publish"><span class="nav-icon"><svg aria-hidden="true" class="ui-icon"><use href="/ui-icons.svg#plus"/></svg></span><span>Publicar</span></button>
+      <button data-page="orders"><span class="nav-icon"><svg aria-hidden="true" class="ui-icon"><use href="/ui-icons.svg#orders"/></svg></span><span>Pedidos</span><span id="order-badge"></span></button>
+      <button data-page="earn"><span class="nav-icon"><svg aria-hidden="true" class="ui-icon"><use href="/ui-icons.svg#income"/></svg></span><span>Mis ingresos</span></button>
+    </nav>
+    <div class="header-actions">
+      <span class="city-label"><svg class="ui-icon" aria-hidden="true"><use href="/ui-icons.svg#pin"/></svg><span id="city-label">Bolivia</span></span>
+      <button class="btn quiet icon-button" id="theme-button" data-action="theme-toggle" aria-label="Activar modo oscuro" title="Activar modo oscuro"><svg class="ui-icon" aria-hidden="true"><use href="/ui-icons.svg#moon"/></svg></button>
+      <button class="btn quiet notification-button icon-button" id="notification-button" aria-label="Notificaciones" hidden><svg class="ui-icon" aria-hidden="true"><use href="/ui-icons.svg#bell"/></svg><span id="notification-badge"></span></button>
+      <button class="btn quiet" id="account-button"><svg class="ui-icon" aria-hidden="true"><use href="/ui-icons.svg#user"/></svg><span id="account-label">Ingresar</span></button>
+    </div>
+  </div>
+</header>
 <main id="main" tabindex="-1" aria-live="polite"><section class="loading">Cargando RindeYa…</section></main>
-<nav class="bottom-nav" aria-label="Navegación"><button data-page="home"><span class="nav-icon">⌂</span>Inicio</button><button data-page="explore"><span class="nav-icon">⌕</span>Explorar</button><button class="nav-create" data-page="publish"><span class="nav-icon">+</span>Publicar</button><button data-page="orders"><span class="nav-icon">☷</span>Pedidos<span id="order-badge"></span></button><button data-page="earn"><span class="nav-icon">↗</span>Mis ingresos</button></nav>
 <dialog id="dialog"><div id="dialog-content"></div></dialog><div id="toast" role="status" hidden></div>
-</body></html>
+</body>
+</html>

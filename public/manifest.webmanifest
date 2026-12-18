@@ -2,6 +2,6 @@
  "id":"/","name":"RindeYa","short_name":"RindeYa",
  "description":"Alquila, ahorra y genera ingresos cerca de ti.",
  "lang":"es-BO","start_url":"/","scope":"/","display":"standalone",
- "background_color":"#f6f6ee","theme_color":"#184c37",
+ "background_color":"#f7f8f3","theme_color":"#245a4f",
  "icons":[{"src":"/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any maskable"},{"src":"/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}]
 }
