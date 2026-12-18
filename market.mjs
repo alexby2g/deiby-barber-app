@@ -52,7 +52,7 @@ export function marketplace(db){
    const orderId=randomUUID(),now=Date.now();
    await q("INSERT INTO ry_orders(id,listing_id,buyer_id,status,qty,start_date,end_date,total,unit_price,deposit,code,created_at,updated_at) VALUES(?,?,?,'pending',?,?,?,?,?,?,?,?,?)",orderId,id,user.id,qty,s,e,l.price*units,l.price,l.deposit,String(randomInt(100000,1000000)),now,now);
    await notify(q,l.owner_id,orderId,'request','Nueva solicitud: '+l.title);
-   return {id:orderId,status:'pending'};
+   return {id:orderId,status:'pending',recipient:l.owner_id};
   })},
   async orders(user){const rows=await q("SELECT o.*, l.kind,l.title,l.owner_id,l.pickup,l.expires,l.city,u.name AS buyer,s.name AS seller FROM ry_orders o JOIN ry_listings l ON l.id=o.listing_id JOIN ry_users u ON u.id=o.buyer_id JOIN ry_users s ON s.id=l.owner_id WHERE o.buyer_id=? OR l.owner_id=? ORDER BY o.updated_at DESC LIMIT 300",user.id,user.id);
    const reviews=await q('SELECT order_id,stars FROM ry_reviews WHERE reviewer_id=?',user.id);const rated=new Map(reviews.map(r=>[r.order_id,r.stars]));
@@ -69,7 +69,7 @@ export function marketplace(db){
    const body=clean(text,1000),msg=randomUUID();
    await q('INSERT INTO ry_messages(id,order_id,sender_id,body,created_at) VALUES(?,?,?,?,?)',msg,id,user.id,body,Date.now());
    await notify(q,o.owner_id===user.id?o.buyer_id:o.owner_id,id,'message','Nuevo mensaje sobre '+o.title);
-   return {id:msg};
+   return {id:msg,recipient:o.owner_id===user.id?o.buyer_id:o.owner_id};
   })},
   async rate(user,id,stars,comment=''){return db.transaction(async q=>{
    const o=await participant(q,id,user);
@@ -114,7 +114,7 @@ export function marketplace(db){
    await q('UPDATE ry_orders SET status=?,updated_at=? WHERE id=?',next,Date.now(),id);
    const event={accepted:'Solicitud aceptada',declined:'Solicitud rechazada',cancelled:'Solicitud cancelada',picked_up:'Alquiler entregado',return_requested:'Devolución solicitada',completed:'Operación completada'};
    await notify(q,seller?o.buyer_id:l.owner_id,id,next,event[next]+': '+l.title);
-   return {id,status:next};
+   return {id,status:next,recipient:seller?o.buyer_id:l.owner_id};
   })}
  };
 }

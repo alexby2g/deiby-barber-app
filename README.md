@@ -1,10 +1,10 @@
-# RindeYa — beta 0.3
+# RindeYa — beta 0.4
 **Alquila. Ahorra. Aprovecha.** Un marketplace para generar ingresos con bienes que no se usan y productos en promoción, incluidas comidas del día. Bolivia, moneda Bs, hora America/La_Paz.
 
 ## Ejecutar
 Node.js 24 o superior. `npm install` (pg se usa en modo Postgres); `npm start`. Abrir http://localhost:3000. Por defecto usa un SQLite local privado, con datos persistentes entre reinicios. `npm test` ejecuta pruebas sin servicios externos.
 
-Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunca el de barbería, y NODE_ENV=production. Aplicar schema.sql y migrations/003.sql por separado mediante el propietario de la base. El arranque PostgreSQL comprueba las doce tablas con un rol limitado de lectura/escritura, no ejecuta DDL. Configura BETA_INVITE como secreto para habilitar registros privados. PORT se lee del entorno. GET /healthz comprueba disponibilidad del proceso (la conexión se valida al iniciar y en las rutas de datos; los sondeos frecuentes no mantienen despierto el compute). La rama y subdirectorio son independientes del proyecto anterior; no cambiar el despliegue principal hasta aprobar la prueba. No almacenar secretos en Git.
+Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunca el de barbería, y NODE_ENV=production. Aplicar schema.sql, migrations/003.sql y migrations/004.sql por separado mediante el propietario de la base. El arranque PostgreSQL comprueba las catorce tablas con un rol limitado de lectura/escritura, no ejecuta DDL. Configura BETA_INVITE como secreto para habilitar registros privados. PORT se lee del entorno. GET /healthz comprueba disponibilidad del proceso (la conexión se valida al iniciar y en las rutas de datos; los sondeos frecuentes no mantienen despierto el compute). La rama y subdirectorio son independientes del proyecto anterior; no cambiar el despliegue principal hasta aprobar la prueba. No almacenar secretos en Git.
 
 ## Reglas
 - Una cuenta puede publicar, comprar y alquilar. Se valida autorización en el servidor.
@@ -16,12 +16,12 @@ Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunc
 
 ## Pendientes antes de lanzar públicamente
 - Prueba de integración de PostgreSQL/Neon, migraciones versionadas y revisión de seguridad de la beta.
-- Verificación de correo y recuperación de contraseña, moderación/denuncias, revisión de identidad y permisos comerciales, términos, privacidad, límites y requisitos locales; reforzar sesiones/rate limiting para múltiples instancias y proxy.
+- Verificación de correo, revisión de identidad y permisos comerciales, términos, privacidad, límites y requisitos locales; reforzar sesiones/rate limiting para múltiples instancias y proxy.
 - Imágenes actualmente almacenadas en la base de datos para el piloto; migrar a R2 con acceso seguro.
-- Propuestas de otra fecha, calendario visual, vencimiento/cancelación automática de solicitudes, publicación recurrente, calificaciones, notificaciones push, gestión de disputas/daños, panel administrador.
+- Propuestas de otra fecha, calendario visual, vencimiento/cancelación automática de solicitudes, publicación recurrente, gestión de disputas/daños.
 - Pagos: se acuerdan directamente entre las partes, sin pasarela, comisiones ni retención de garantía. No aceptar datos de tarjetas o comprobantes sensibles en la app. Definir pagos, garantías y reglas de recuperación antes de lanzar.
 - Revisar políticas de alimentos aptos para consumo y productos permitidos; la declaración del vendedor no constituye verificación sanitaria.
-- APK y PWA instalable pendientes; esta es una web responsive. Sin datos de clientes de barbería reutilizados.
+- APK nativo pendiente; la PWA es instalable en navegadores compatibles. Sin datos de clientes de barbería reutilizados.
 
 ## Beta 0.2
 - Conversación privada por pedido, notificaciones internas sobre solicitudes, aceptación, entrega, mensajes y cierre. Los mensajes posteriores a operaciones cerradas se bloquean, pero se conserva el historial.
@@ -35,3 +35,10 @@ Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunc
 - Reportes y moderación: ocultar/restaurar publicaciones con motivo, cerrar reportes, historial de acciones. Nunca desaparecen pedidos existentes por moderación. Vista de datos operativos (no contraseñas, direcciones de retiro, correos ni chats privados).
 - Web instalable PWA con manifest, iconos, pantalla de desconexión; no se cachean datos privados ni respuestas API. Requiere conexión para operaciones.
 - Pendientes: prueba real de ubicación en equipos móviles, verificación de identidad, recuperación de cuenta, notificaciones push, pagos electrónicos, APK nativo y revisión de producción.
+
+## Beta 0.4
+- La invitación para registrar una cuenta es distinta de la clave de administrador. Después de ingresar, el propietario puede activarla desde Mi cuenta. Se conserva el borrador de solicitud de un visitante durante el ingreso, sin enviarlo automáticamente.
+- Bandeja de solicitudes recibidas con indicador de pendientes, actualización cada 15 segundos mientras la pestaña esté visible y aviso de nueva actividad.
+- Cambio de contraseña con reautenticación; código de recuperación aleatorio de 128 bits, de un solo uso, almacenado solo como hash. Generar otro invalida el anterior; cambiar/restablecer contraseña revoca todos los accesos y códigos. No hay recuperación por correo ni correo verificado.
+- Web Push: configurar VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY (generar con web-push, guardar las claves fuera del repositorio). Activación voluntaria por sesión y dispositivo; al cerrar sesión, cambiar contraseña o expirar la sesión ya no se envían avisos. Notificaciones genéricas; no muestran detalles privados. Entrega de mejor esfuerzo, no garantizada. La campana conserva el registro. Compatibilidad y recepción en teléfonos reales por verificar.
+- Se mantienen los servicios y la base de datos previos, sin pagos ni nuevas instancias.

@@ -6,6 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {openDb} from './db.mjs';
 import {marketplace,Problem} from './market.mjs';
 import {administration} from './admin.mjs';
+import {pushService} from './push.mjs';
 const derive=promisify(scrypt);
 const hash=t=>createHash('sha256').update(t).digest('hex');
 const passwordHash=async(p,salt=randomBytes(16).toString('hex'))=>salt+':'+(await derive(p,salt,64)).toString('hex');
@@ -22,12 +23,14 @@ async function body(req){
  try{const b=JSON.parse(Buffer.concat(parts));if(!b||typeof b!=='object'||Array.isArray(b))bad('Datos inválidos.');return b}catch{bad('Datos inválidos.')}
 }
 const files={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/manifest.webmanifest':['manifest.webmanifest','application/manifest+json'],'/sw.js':['sw.js','text/javascript; charset=utf-8'],'/icon-192.png':['icon-192.png','image/png'],'/icon-512.png':['icon-512.png','image/png'],'/offline.html':['offline.html','text/html; charset=utf-8']};
-export async function makeServer({db,secure=process.env.NODE_ENV==='production',invite=process.env.BETA_INVITE||''}={}) {
- db??=await openDb();const market=marketplace(db),admin=administration(db);
+export async function makeServer({db,secure=process.env.NODE_ENV==='production',invite=process.env.BETA_INVITE||'',pushOptions}={}) {
+ db??=await openDb();const market=marketplace(db),admin=administration(db),push=pushService(db,pushOptions);
  const rates=new Map();
  function limit(key,max,ms){const now=Date.now();if(rates.size>5000)for(const [k,v] of rates)if(v.until<=now)rates.delete(k);if(rates.size>10000)rates.clear();let x=rates.get(key);if(!x||x.until<=now)x={count:0,until:now+ms};rates.set(key,x);if(++x.count>max)bad('Demasiados intentos, espera unos minutos.',429)}
- async function user(req){const raw=(req.headers.cookie||'').match(/(?:^|;\s*)ry_session=([a-f0-9]{64})(?:;|$)/)?.[1];if(!raw)return null;const rows=await db.query('SELECT u.id,u.name,u.email,u.city FROM ry_sessions s JOIN ry_users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?',hash(raw),Date.now());const u=rows[0];return u?{...u,admin:await admin.isAdmin(u.id)}:null}
- async function session(res,u){const token=randomBytes(32).toString('hex');await db.query('DELETE FROM ry_sessions WHERE expires<=?',Date.now());await db.query('INSERT INTO ry_sessions(token,user_id,expires) VALUES(?,?,?)',hash(token),u.id,Date.now()+7*86400000);res.setHeader('Set-Cookie',sessionCookie(token,604800,secure))}
+ const rawSession=req=>(req.headers.cookie||'').match(/(?:^|;\s*)ry_session=([a-f0-9]{64})(?:;|$)/)?.[1];
+ const tokenOf=req=>rawSession(req)?hash(rawSession(req)):null;
+ async function user(req){const raw=rawSession(req);if(!raw)return null;const rows=await db.query('SELECT u.id,u.name,u.email,u.city FROM ry_sessions s JOIN ry_users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?',hash(raw),Date.now());const u=rows[0];return u?{...u,admin:await admin.isAdmin(u.id)}:null}
+ async function session(res,u,q=db.query){const token=randomBytes(32).toString('hex');await q('DELETE FROM ry_sessions WHERE expires<=?',Date.now());await q('INSERT INTO ry_sessions(token,user_id,expires) VALUES(?,?,?)',hash(token),u.id,Date.now()+7*86400000);res.setHeader('Set-Cookie',sessionCookie(token,604800,secure))}
  const srv=createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('X-Frame-Options','DENY');
@@ -38,8 +41,8 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
   const send=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))};
   try{
    const path=new URL(req.url,'http://local').pathname,method=req.method;
-   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.3.0'});
-   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,version:'0.3.0'});
+   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.4.0'});
+   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,pushPublicKey:push.publicKey,version:'0.4.0'});
    if(method==='GET'&&files[path]){const [f,type]=files[path];res.writeHead(200,{'Content-Type':type});return res.end(await readFile(new URL('./public/'+f,import.meta.url)))}
    if(method==='GET'&&path==='/api/listings')return send(await market.listings());
    const image=path.match(/^\/api\/images\/([a-f0-9-]+)$/);
@@ -53,15 +56,21 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
      const b=await body(req),email=emailOf(b.email),password=passOf(b.password);
      limit('auth-email:'+email,12,600000);
      if(path==='/api/register'){
-      if(invite&&(typeof b.invite!=='string'||!timingSafeEqual(Buffer.from(hash(b.invite)),Buffer.from(hash(invite)))))bad('Código de invitación inválido.',403);
+      if(invite&&(typeof b.invite!=='string'||!timingSafeEqual(Buffer.from(hash(b.invite.trim())),Buffer.from(hash(invite)))))bad('Invitación de registro inválida. Usa el código de la beta, no la clave de administrador.',403);
       const u={id:randomUUID(),name:clean(b.name),email,city:clean(b.city)};
       if((await db.query('SELECT id FROM ry_users WHERE email=?',email)).length)bad('El correo ya está registrado.',409);
       try{await db.query('INSERT INTO ry_users(id,name,email,password,city,created_at) VALUES(?,?,?,?,?,?)',u.id,u.name,u.email,await passwordHash(password),u.city,Date.now())}catch(e){if(e.code==='23505'||String(e.message).includes('UNIQUE constraint'))bad('El correo ya está registrado.',409);throw e}
       await session(res,u);return send(u,201);
      }
-     const u=(await db.query('SELECT id,name,email,password,city FROM ry_users WHERE email=?',email))[0];
-     if(!u||!await checkPassword(password,u.password))bad('Correo o contraseña incorrectos.',401);
-     delete u.password;await session(res,u);return send({...u,admin:await admin.isAdmin(u.id)});
+     const u=await db.transaction(async q=>{const u=(await q('SELECT id,name,email,password,city FROM ry_users WHERE email=?'+db.lock,email))[0];if(!u||!await checkPassword(password,u.password))bad('Correo o contraseña incorrectos.',401);delete u.password;await session(res,u,q);return u});return send({...u,admin:await admin.isAdmin(u.id)});
+    }
+    if(path==='/api/recover'){
+     limit('recover:'+req.socket.remoteAddress,20,600000);const b=await body(req),email=emailOf(b.email),password=passOf(b.password);limit('recover-email:'+email,8,600000);
+     const code=typeof b.code==='string'?b.code.replace(/\s|-/g,'').toLowerCase():'';
+     if(!/^[a-f0-9]{32}$/.test(code))bad('Correo o código de recuperación incorrectos.',401);
+     await db.transaction(async q=>{const u=(await q('SELECT id,password FROM ry_users WHERE email=?'+db.lock,email))[0];const r=u&&(await q('SELECT token_hash FROM ry_recovery_codes WHERE user_id=?',u.id))[0];if(!r||!timingSafeEqual(Buffer.from(r.token_hash),Buffer.from(hash(code))))bad('Correo o código de recuperación incorrectos.',401);
+      await q('UPDATE ry_users SET password=? WHERE id=?',await passwordHash(password),u.id);await q('DELETE FROM ry_recovery_codes WHERE user_id=?',u.id);await q('DELETE FROM ry_sessions WHERE user_id=?',u.id);
+     });res.setHeader('Set-Cookie',sessionCookie('',0,secure));return send({ok:true});
     }
     if(path==='/api/logout'){await body(req);const raw=(req.headers.cookie||'').match(/(?:^|;\s*)ry_session=([a-f0-9]{64})(?:;|$)/)?.[1];if(raw)await db.query('DELETE FROM ry_sessions WHERE token=?',hash(raw));res.setHeader('Set-Cookie',sessionCookie('',0,secure));return send({ok:true})}
    }
@@ -69,6 +78,7 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
    if(method==='GET'&&path==='/api/me')return send(u);
    if(!path.startsWith('/api/'))bad('Página no encontrada.',404);
    if(!u)bad('Inicia sesión para continuar.',401);
+   if(method==='GET'&&path==='/api/push')return send(await push.status(tokenOf(req)));
    if(method==='GET'&&path==='/api/mine')return send(await market.listings(u.id));
    if(method==='GET'&&path==='/api/orders')return send(await market.orders(u));
    if(method==='GET'&&path==='/api/admin')return send(await admin.overview(u));
@@ -79,6 +89,17 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
    if(method==='POST'){
     limit('write:'+u.id,120,60000);
     const b=await body(req);
+    if(path==='/api/push/enable'){limit('push:'+u.id,10,60000);return send(await push.enable(tokenOf(req),b))}
+    if(path==='/api/push/disable')return send(await push.disable(tokenOf(req)));
+    if(path==='/api/security/recovery'||path==='/api/security/password'){
+     limit('security:'+u.id,8,600000);const password=passOf(b.current);
+     const change=path.endsWith('/password'),next=change?passOf(b.password):null;
+     const result=await db.transaction(async q=>{const account=(await q('SELECT password FROM ry_users WHERE id=?'+db.lock,u.id))[0];const valid=(await q('SELECT token FROM ry_sessions WHERE token=? AND expires>?',tokenOf(req),Date.now()))[0];if(!valid||!account||!await checkPassword(password,account.password))bad('Contraseña actual incorrecta o sesión vencida.',401);
+      if(change){if(next===password)bad('Elige una contraseña diferente.');await q('UPDATE ry_users SET password=? WHERE id=?',await passwordHash(next),u.id);await q('DELETE FROM ry_recovery_codes WHERE user_id=?',u.id);await q('DELETE FROM ry_sessions WHERE user_id=?',u.id);return {ok:true}}
+      const code=randomBytes(16).toString('hex');await q('INSERT INTO ry_recovery_codes(user_id,token_hash,created_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET token_hash=excluded.token_hash,created_at=excluded.created_at',u.id,hash(code),Date.now());return {code};
+     });if(change)res.setHeader('Set-Cookie',sessionCookie('',0,secure));return send(result);
+    }
+    const notify=(result,status=200)=>{const {recipient,...data}=result;send(data,status);push.send(recipient).catch(()=>console.warn('Notificación push no enviada.'))};
     if(path==='/api/listings')return send(await market.publish(u,b),201);
     if(path==='/api/admin/claim'){limit('admin-claim:'+u.id,5,600000);limit('admin-claim-global',20,600000);return send(await admin.claim(u,b.code))}
     const moderate=path.match(/^\/api\/admin\/listings\/([a-f0-9-]+)$/);
@@ -90,12 +111,12 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
     const review=path.match(/^\/api\/orders\/([a-f0-9-]+)\/review$/);
     if(review)return send(await market.rate(u,review[1],b.stars,''),201);
     if(path==='/api/notifications/read')return send(await market.readNotifications(u));
-    if(messages)return send(await market.sendMessage(u,messages[1],b.text),201);
+    if(messages)return notify(await market.sendMessage(u,messages[1],b.text),201);
     const route=path.match(/^\/api\/(listings|orders)\/([a-f0-9-]+)\/(request|toggle|action)$/);
     if(route){const [,type,id,cmd]=route;
      if(type==='listings'&&cmd==='toggle')return send(await market.toggle(u,id,b.active));
-     if(type==='listings'&&cmd==='request')return send(await market.request(u,id,b),201);
-     if(type==='orders'&&cmd==='action'){if(b.action==='pickup')limit('pickup:'+u.id+':'+id,8,300000);return send(await market.action(u,id,b.action,b.code))}
+     if(type==='listings'&&cmd==='request')return notify(await market.request(u,id,b),201);
+     if(type==='orders'&&cmd==='action'){if(b.action==='pickup')limit('pickup:'+u.id+':'+id,8,300000);return notify(await market.action(u,id,b.action,b.code))}
     }
    }
    bad('Ruta no encontrada.',404);
