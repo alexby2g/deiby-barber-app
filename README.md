@@ -1,10 +1,10 @@
-# RindeYa — beta 0.4
+# RindeYa — beta 0.5
 **Alquila. Ahorra. Aprovecha.** Un marketplace para generar ingresos con bienes que no se usan y productos en promoción, incluidas comidas del día. Bolivia, moneda Bs, hora America/La_Paz.
 
 ## Ejecutar
 Node.js 24 o superior. `npm install` (pg se usa en modo Postgres); `npm start`. Abrir http://localhost:3000. Por defecto usa un SQLite local privado, con datos persistentes entre reinicios. `npm test` ejecuta pruebas sin servicios externos.
 
-Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunca el de barbería, y NODE_ENV=production. Aplicar schema.sql, migrations/003.sql y migrations/004.sql por separado mediante el propietario de la base. El arranque PostgreSQL comprueba las catorce tablas con un rol limitado de lectura/escritura, no ejecuta DDL. Configura BETA_INVITE como secreto para habilitar registros privados. PORT se lee del entorno. GET /healthz comprueba disponibilidad del proceso (la conexión se valida al iniciar y en las rutas de datos; los sondeos frecuentes no mantienen despierto el compute). La rama y subdirectorio son independientes del proyecto anterior; no cambiar el despliegue principal hasta aprobar la prueba. No almacenar secretos en Git.
+Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunca el de barbería, y NODE_ENV=production. Aplicar schema.sql, migrations/003.sql, migrations/004.sql y migrations/005.sql por separado mediante el propietario de la base. El arranque PostgreSQL comprueba las diecisiete tablas con un rol limitado de lectura/escritura, no ejecuta DDL. Configura BETA_INVITE como secreto para habilitar registros privados. PORT se lee del entorno. GET /healthz comprueba disponibilidad del proceso (la conexión se valida al iniciar y en las rutas de datos; los sondeos frecuentes no mantienen despierto el compute). La rama y subdirectorio son independientes del proyecto anterior; no cambiar el despliegue principal hasta aprobar la prueba. No almacenar secretos en Git.
 
 ## Reglas
 - Una cuenta puede publicar, comprar y alquilar. Se valida autorización en el servidor.
@@ -42,3 +42,10 @@ Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunc
 - Cambio de contraseña con reautenticación; código de recuperación aleatorio de 128 bits, de un solo uso, almacenado solo como hash. Generar otro invalida el anterior; cambiar/restablecer contraseña revoca todos los accesos y códigos. No hay recuperación por correo ni correo verificado.
 - Web Push: configurar VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY (generar con web-push, guardar las claves fuera del repositorio). Activación voluntaria por sesión y dispositivo; al cerrar sesión, cambiar contraseña o expirar la sesión ya no se envían avisos. Notificaciones genéricas; no muestran detalles privados. Entrega de mejor esfuerzo, no garantizada. La campana conserva el registro. Compatibilidad y recepción en teléfonos reales por verificar.
 - Se mantienen los servicios y la base de datos previos, sin pagos ni nuevas instancias.
+
+## Beta 0.5
+- Galerías de hasta cuatro fotografías por publicación; portada en la primera posición. Las imágenes se comprimen antes de subir y se conservan si no se reemplazan en edición.
+- Editar datos, precios, stock y fotografías desde Mis ingresos. Se bloquea la edición mientras existan solicitudes activas o moderación. Los pedidos conservan su título, ciudad, retiro y vencimiento originales; los importes ya estaban congelados.
+- Calendario de los próximos 90 días. Reservas aceptadas y artículos en uso bloquean fechas; las solicitudes pendientes no reservan. El propietario puede bloquear y desbloquear rangos para mantenimiento o uso personal. El servidor verifica los conflictos dentro de la transacción. No se muestran nombres o datos de pedidos en el calendario público.
+- Aplicar migrations/005.sql en la base rindeya antes de desplegar. La migración agrega tres tablas y conserva todos los registros previos.
+- Queda pendiente la verificación visual y de carga de fotos en dispositivos reales, el perfil comercial, programación de ofertas, garantías/disputas y APK.

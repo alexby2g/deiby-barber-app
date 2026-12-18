@@ -16,10 +16,10 @@ const clean=(v,n=80)=>{if(typeof v!=='string'||!v.trim()||v.trim().length>n)bad(
 const emailOf=v=>{const email=clean(v,150).toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))bad('Correo inválido.');return email};
 const passOf=v=>{if(typeof v!=='string'||v.length<10||v.length>128)bad('Usa una contraseña de 10 a 128 caracteres.');return v};
 const sessionCookie=(token,age,secure)=>'ry_session='+token+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+age+(secure?'; Secure':'');
-async function body(req){
+async function body(req,max=1100000){
  if(!String(req.headers['content-type']).startsWith('application/json'))bad('Se requiere JSON.',415);
  let size=0,parts=[];
- for await(const chunk of req){size+=chunk.length;if(size>1100000)bad('Archivo o solicitud demasiado grande.',413);parts.push(chunk)}
+ for await(const chunk of req){size+=chunk.length;if(size>max)bad('Archivo o solicitud demasiado grande.',413);parts.push(chunk)}
  try{const b=JSON.parse(Buffer.concat(parts));if(!b||typeof b!=='object'||Array.isArray(b))bad('Datos inválidos.');return b}catch{bad('Datos inválidos.')}
 }
 const files={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/manifest.webmanifest':['manifest.webmanifest','application/manifest+json'],'/sw.js':['sw.js','text/javascript; charset=utf-8'],'/icon-192.png':['icon-192.png','image/png'],'/icon-512.png':['icon-512.png','image/png'],'/offline.html':['offline.html','text/html; charset=utf-8']};
@@ -41,12 +41,14 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
   const send=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))};
   try{
    const path=new URL(req.url,'http://local').pathname,method=req.method;
-   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.4.0'});
-   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,pushPublicKey:push.publicKey,version:'0.4.0'});
+   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.5.0'});
+   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,pushPublicKey:push.publicKey,version:'0.5.0'});
    if(method==='GET'&&files[path]){const [f,type]=files[path];res.writeHead(200,{'Content-Type':type});return res.end(await readFile(new URL('./public/'+f,import.meta.url)))}
    if(method==='GET'&&path==='/api/listings')return send(await market.listings());
-   const image=path.match(/^\/api\/images\/([a-f0-9-]+)$/);
-   if(method==='GET'&&image){const item=await market.image(image[1]);if(!item?.image)bad('Foto no encontrada.',404);const [,type,encoded]=item.image.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/)||[];if(!encoded)bad('Foto inválida.',404);res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store'});return res.end(Buffer.from(encoded,'base64'))}
+   const image=path.match(/^\/api\/images\/([a-f0-9-]+)(?:\/([0-3]))?$/);
+   if(method==='GET'&&image){const pos=Number(image[2]||0);let item=await market.image(image[1],pos);if(!item?.image&&rawSession(req))item=await market.image(image[1],pos,await user(req));if(!item?.image)bad('Foto no encontrada.',404);const [,type,encoded]=item.image.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/)||[];if(!encoded)bad('Foto inválida.',404);res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store'});return res.end(Buffer.from(encoded,'base64'))}
+   const availability=path.match(/^\/api\/listings\/([a-f0-9-]+)\/availability$/);
+   if(method==='GET'&&availability)return send(await market.availability(availability[1],await user(req)));
    if(method==='POST'){
     // Same-origin requests only, plus JSON requirement; cookies never exposed to JavaScript.
     if(req.headers['sec-fetch-site']==='cross-site')bad('Origen no permitido.',403);
@@ -79,6 +81,8 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
    if(!path.startsWith('/api/'))bad('Página no encontrada.',404);
    if(!u)bad('Inicia sesión para continuar.',401);
    if(method==='GET'&&path==='/api/push')return send(await push.status(tokenOf(req)));
+   const edit=path.match(/^\/api\/listings\/([a-f0-9-]+)\/edit$/);
+   if(method==='GET'&&edit)return send(await market.editable(u,edit[1]));
    if(method==='GET'&&path==='/api/mine')return send(await market.listings(u.id));
    if(method==='GET'&&path==='/api/orders')return send(await market.orders(u));
    if(method==='GET'&&path==='/api/admin')return send(await admin.overview(u));
@@ -88,7 +92,7 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
    if(method==='GET'&&messages)return send(await market.messages(u,messages[1]));
    if(method==='POST'){
     limit('write:'+u.id,120,60000);
-    const b=await body(req);
+    const b=await body(req,(path==='/api/listings'||edit)?4200000:1100000);
     if(path==='/api/push/enable'){limit('push:'+u.id,10,60000);return send(await push.enable(tokenOf(req),b))}
     if(path==='/api/push/disable')return send(await push.disable(tokenOf(req)));
     if(path==='/api/security/recovery'||path==='/api/security/password'){
@@ -100,6 +104,8 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
      });if(change)res.setHeader('Set-Cookie',sessionCookie('',0,secure));return send(result);
     }
     const notify=(result,status=200)=>{const {recipient,...data}=result;send(data,status);push.send(recipient).catch(()=>console.warn('Notificación push no enviada.'))};
+    if(edit)return send(await market.edit(u,edit[1],b));
+    if(availability)return send(await market.block(u,availability[1],b));
     if(path==='/api/listings')return send(await market.publish(u,b),201);
     if(path==='/api/admin/claim'){limit('admin-claim:'+u.id,5,600000);limit('admin-claim-global',20,600000);return send(await admin.claim(u,b.code))}
     const moderate=path.match(/^\/api\/admin\/listings\/([a-f0-9-]+)$/);
