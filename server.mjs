@@ -7,6 +7,7 @@ import {openDb} from './db.mjs';
 import {marketplace,Problem} from './market.mjs';
 import {administration} from './admin.mjs';
 import {pushService} from './push.mjs';
+import {commerce} from './business.mjs';
 const derive=promisify(scrypt);
 const hash=t=>createHash('sha256').update(t).digest('hex');
 const passwordHash=async(p,salt=randomBytes(16).toString('hex'))=>salt+':'+(await derive(p,salt,64)).toString('hex');
@@ -24,7 +25,7 @@ async function body(req,max=1100000){
 }
 const files={'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/manifest.webmanifest':['manifest.webmanifest','application/manifest+json'],'/sw.js':['sw.js','text/javascript; charset=utf-8'],'/icon-192.png':['icon-192.png','image/png'],'/icon-512.png':['icon-512.png','image/png'],'/offline.html':['offline.html','text/html; charset=utf-8']};
 export async function makeServer({db,secure=process.env.NODE_ENV==='production',invite=process.env.BETA_INVITE||'',pushOptions}={}) {
- db??=await openDb();const market=marketplace(db),admin=administration(db),push=pushService(db,pushOptions);
+ db??=await openDb();const market=marketplace(db),admin=administration(db),push=pushService(db,pushOptions),business=commerce(db,market);
  const rates=new Map();
  function limit(key,max,ms){const now=Date.now();if(rates.size>5000)for(const [k,v] of rates)if(v.until<=now)rates.delete(k);if(rates.size>10000)rates.clear();let x=rates.get(key);if(!x||x.until<=now)x={count:0,until:now+ms};rates.set(key,x);if(++x.count>max)bad('Demasiados intentos, espera unos minutos.',429)}
  const rawSession=req=>(req.headers.cookie||'').match(/(?:^|;\s*)ry_session=([a-f0-9]{64})(?:;|$)/)?.[1];
@@ -40,11 +41,14 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
   res.setHeader('Cache-Control','no-store');
   const send=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))};
   try{
-   const path=new URL(req.url,'http://local').pathname,method=req.method;
-   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.5.0'});
-   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,pushPublicKey:push.publicKey,version:'0.5.0'});
+   const url=new URL(req.url,'http://local'),path=url.pathname,method=req.method;
+   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.6.0'});
+   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,pushPublicKey:push.publicKey,version:'0.6.0'});
    if(method==='GET'&&files[path]){const [f,type]=files[path];res.writeHead(200,{'Content-Type':type});return res.end(await readFile(new URL('./public/'+f,import.meta.url)))}
    if(method==='GET'&&path==='/api/listings')return send(await market.listings());
+   if(method==='GET'&&path==='/api/businesses')return send(await business.directory());
+   const storefront=path.match(/^\/api\/business\/([a-f0-9-]+)$/);
+   if(method==='GET'&&storefront)return send(await business.publicProfile(storefront[1]));
    const image=path.match(/^\/api\/images\/([a-f0-9-]+)(?:\/([0-3]))?$/);
    if(method==='GET'&&image){const pos=Number(image[2]||0);let item=await market.image(image[1],pos);if(!item?.image&&rawSession(req))item=await market.image(image[1],pos,await user(req));if(!item?.image)bad('Foto no encontrada.',404);const [,type,encoded]=item.image.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/)||[];if(!encoded)bad('Foto inválida.',404);res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store'});return res.end(Buffer.from(encoded,'base64'))}
    const availability=path.match(/^\/api\/listings\/([a-f0-9-]+)\/availability$/);
@@ -83,6 +87,8 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
    if(method==='GET'&&path==='/api/push')return send(await push.status(tokenOf(req)));
    const edit=path.match(/^\/api\/listings\/([a-f0-9-]+)\/edit$/);
    if(method==='GET'&&edit)return send(await market.editable(u,edit[1]));
+   if(method==='GET'&&path==='/api/my-business')return send(await business.mine(u));
+   if(method==='GET'&&path==='/api/my-stats')return send(await business.stats(u,Number(url.searchParams.get('days')||30)));
    if(method==='GET'&&path==='/api/mine')return send(await market.listings(u.id));
    if(method==='GET'&&path==='/api/orders')return send(await market.orders(u));
    if(method==='GET'&&path==='/api/admin')return send(await admin.overview(u));
@@ -104,6 +110,9 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
      });if(change)res.setHeader('Set-Cookie',sessionCookie('',0,secure));return send(result);
     }
     const notify=(result,status=200)=>{const {recipient,...data}=result;send(data,status);push.send(recipient).catch(()=>console.warn('Notificación push no enviada.'))};
+    if(path==='/api/my-business')return send(await business.save(u,b));
+    const moderateBusiness=path.match(/^\/api\/admin\/business\/([a-f0-9-]+)$/);
+    if(moderateBusiness)return send(await admin.moderateBusiness(u,moderateBusiness[1],b.hidden,b.reason));
     if(edit)return send(await market.edit(u,edit[1],b));
     if(availability)return send(await market.block(u,availability[1],b));
     if(path==='/api/listings')return send(await market.publish(u,b),201);

@@ -240,3 +240,51 @@ test('HTTP 0.5: galería, calendario y edición protegidos',async t=>{
  const edit=(await call(base+'/edit',undefined,user.cookie)).data;assert.equal((await call(base+'/edit',{...edit,title:'Actualizado'},user.cookie)).status,200);
  assert.equal((await call('listings')).data[0].title,'Actualizado');
 });
+test('programación: catálogo, foto, solicitudes y ventana de alimentos',async t=>{
+ const {db,market,seller,buyer,publish}=await fixture();t.after(()=>db.close());
+ const now=Date.now(),start=now+3600000,expires=start+3600000,photo='data:image/png;base64,YQ==';
+ const l=await publish('offer',{startsAt:start,expires,images:[photo]});
+ assert.equal((await market.listings()).length,0);assert.equal(Number((await market.listings(seller.id))[0].starts_at),start);
+ assert.equal(await market.image(l.id),undefined);assert.equal((await market.image(l.id,0,seller)).image,photo);
+ await assert.rejects(market.request(buyer,l.id,{qty:1}),/no está disponible/);
+ await assert.rejects(publish('offer',{startsAt:start,expires:start-1}),/posterior/);
+ await assert.rejects(publish('food',{startsAt:now+8*86400000,expires:now+8*86400000+3600000,foodSafe:true}),/plazo/);
+ await assert.rejects(publish('food',{startsAt:start,expires:start+86400000+1,foodSafe:true}),/24 horas/);
+ const food=await publish('food',{startsAt:now+2*86400000,expires:now+2*86400000+3600000,foodSafe:true});assert.ok(food.id);
+ await db.query('UPDATE ry_listing_schedule SET starts_at=? WHERE listing_id=?',now-1000,l.id);
+ assert.equal((await market.listings())[0].id,l.id);
+ assert.equal((await market.image(l.id)).image,photo);
+ const o=await market.request(buyer,l.id,{qty:1});await market.action(seller,o.id,'accept');
+ await db.query('UPDATE ry_listings SET expires=? WHERE id=?',now-1000,l.id);
+ await assert.rejects(market.action(seller,o.id,'pickup',(await market.orders(buyer))[0].code),/venció/);
+});
+test('perfiles comerciales públicos con consentimiento, suspensión y privacidad',async t=>{
+ const {commerce}=await import('../business.mjs');const {administration}=await import('../admin.mjs');const {db,market,seller,buyer,other,publish}=await fixture();t.after(()=>db.close());
+ const c=commerce(db,market),admin=administration(db),data={name:'Tienda de prueba',kind:'Tienda',description:'Artículos',city:'Trinidad',visible:false};
+ assert.equal((await c.mine(seller)).profile,null);await c.save(seller,data);await assert.rejects(c.publicProfile(seller.id),/no disponible/);
+ await c.save(seller,{...data,visible:true});await publish('offer');await publish('food',{foodSafe:true,startsAt:Date.now()+3600000,expires:Date.now()+7200000});
+ const pub=await c.publicProfile(seller.id);const directory=await c.directory();assert.equal(directory.length,1);assert.equal(Number(directory[0].available),1);assert.equal(directory[0].email,undefined);assert.equal(pub.profile.name,data.name);assert.equal(pub.profile.email,undefined);assert.equal(pub.listings.length,1);assert.equal(pub.listings[0].business_name,data.name);assert.equal(pub.listings[0].pickup,undefined);
+ await assert.rejects(admin.moderateBusiness(buyer,seller.id,true,'Motivo de prueba'),/administración/);
+ await db.query('INSERT INTO ry_admin_claim(id,token_hash,expires,claimed_by,claimed_at) VALUES(1,?,?,?,?)','unused',Date.now()+10000,other.id,Date.now());
+ const before=await admin.overview(other);assert.equal(Number(before.stats.businesses),1);assert.equal(Number(before.stats.scheduled),1);assert.equal(Number(before.stats.active_listings),1);
+ await admin.moderateBusiness(other,seller.id,true,'Nombre en revisión');await c.save(seller,{...data,name:'Otro nombre',visible:true});await assert.rejects(c.publicProfile(seller.id),/no disponible/);assert.equal((await c.directory()).length,0);assert.equal((await c.mine(seller)).profile.moderation_reason,'Nombre en revisión');assert.equal((await market.listings())[0].business_name,null);
+ await admin.moderateBusiness(other,seller.id,false,'Revisión completada');assert.equal((await c.publicProfile(seller.id)).profile.name,'Otro nombre');
+});
+test('estadísticas reales de operaciones completadas por periodo y fecha de Bolivia',async t=>{
+ const {commerce}=await import('../business.mjs');const {db,market,seller,buyer,other,publish}=await fixture();t.after(()=>db.close());const c=commerce(db,market);
+ const l=await publish('offer',{price:2100,stock:5}),o=await market.request(buyer,l.id,{qty:2});await market.action(seller,o.id,'accept');await market.action(seller,o.id,'pickup',(await market.orders(buyer))[0].code);
+ const yesterday=Date.parse(today()+'T00:00:00-04:00')-1;await db.query('UPDATE ry_orders SET updated_at=? WHERE id=?',yesterday,o.id);
+ const r=await publish('rental',{price:600,deposit:5000}),rorder=await market.request(buyer,r.id,{start:today(),end:today()});await market.action(seller,rorder.id,'accept');
+ const p=await publish('offer',{price:900});await market.request(other,p.id,{qty:1});
+ const stats=await c.stats(seller,7);assert.equal(stats.amount,4200);assert.equal(stats.completed,1);assert.equal(stats.pending,1);assert.equal(stats.inProgress,1);assert.equal(stats.byDay.at(-2).amount,4200);assert.equal(stats.byDay.at(-1).amount,0);assert.equal(stats.byKind.find(x=>x.kind==='rental').amount,0);assert.equal(stats.byKind.find(x=>x.kind==='offer').amount,4200);
+ assert.equal((await c.stats(buyer,30)).amount,0);await assert.rejects(c.stats(seller,10),/7, 30 o 90/);
+ await db.query('UPDATE ry_orders SET updated_at=? WHERE id=?',Date.now()-20*86400000,o.id);assert.equal((await c.stats(seller,7)).amount,0);assert.equal((await c.stats(seller,30)).amount,4200);
+});
+test('HTTP 0.6: negocio público, programación y estadísticas autenticadas',async t=>{
+ const db=await openDb({url:'',filename:':memory:'});const server=await makeServer({db,secure:false,invite:''});await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(async()=>{await new Promise(r=>server.close(r));db.close()});
+ const root='http://127.0.0.1:'+server.address().port+'/api/';const call=async(path,b,cookie)=>{const r=await fetch(root+path,{method:b===undefined?'GET':'POST',headers:{...(b===undefined?{}:{'Content-Type':'application/json'}),...(cookie?{Cookie:cookie}:{})},body:b===undefined?undefined:JSON.stringify(b)});return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}};
+ const a=await call('register',{name:'Comerciante',email:'shop@example.test',password:'testing-12345',city:'Trinidad'});assert.equal(a.status,201);assert.equal((await call('my-stats')).status,401);assert.equal((await call('my-business')).status,401);
+ const b={name:'Mercado',kind:'Tienda',city:'Trinidad',description:'Prueba',visible:true};assert.equal((await call('my-business',b,a.cookie)).status,200);assert.equal((await call('business/'+a.data.id)).data.profile.name,'Mercado');
+ const now=Date.now();const l=await call('listings',{kind:'offer',title:'Programada',description:'Prueba',city:'Trinidad',category:'Otros',price:1500,stock:1,pickup:'Privado',startsAt:now+3600000,expires:now+7200000},a.cookie);assert.equal(l.status,201);assert.equal((await call('listings')).data.length,0);assert.equal((await call('business/'+a.data.id)).data.listings.length,0);assert.equal((await call('mine',undefined,a.cookie)).data.length,1);
+ assert.equal((await call('my-stats?days=90',undefined,a.cookie)).data.days,90);assert.equal((await call('admin/business/'+a.data.id,{hidden:true,reason:'No permitido'},a.cookie)).status,403);assert.equal((await call('my-business',{...b,visible:false},a.cookie)).status,200);assert.equal((await call('business/'+a.data.id)).status,404);
+});

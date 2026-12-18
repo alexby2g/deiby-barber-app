@@ -1,10 +1,10 @@
-# RindeYa — beta 0.5
+# RindeYa — beta 0.6
 **Alquila. Ahorra. Aprovecha.** Un marketplace para generar ingresos con bienes que no se usan y productos en promoción, incluidas comidas del día. Bolivia, moneda Bs, hora America/La_Paz.
 
 ## Ejecutar
 Node.js 24 o superior. `npm install` (pg se usa en modo Postgres); `npm start`. Abrir http://localhost:3000. Por defecto usa un SQLite local privado, con datos persistentes entre reinicios. `npm test` ejecuta pruebas sin servicios externos.
 
-Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunca el de barbería, y NODE_ENV=production. Aplicar schema.sql, migrations/003.sql, migrations/004.sql y migrations/005.sql por separado mediante el propietario de la base. El arranque PostgreSQL comprueba las diecisiete tablas con un rol limitado de lectura/escritura, no ejecuta DDL. Configura BETA_INVITE como secreto para habilitar registros privados. PORT se lee del entorno. GET /healthz comprueba disponibilidad del proceso (la conexión se valida al iniciar y en las rutas de datos; los sondeos frecuentes no mantienen despierto el compute). La rama y subdirectorio son independientes del proyecto anterior; no cambiar el despliegue principal hasta aprobar la prueba. No almacenar secretos en Git.
+Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunca el de barbería, y NODE_ENV=production. Aplicar schema.sql, migrations/003.sql, migrations/004.sql, migrations/005.sql y migrations/006.sql por separado mediante el propietario de la base. El arranque PostgreSQL comprueba las diecinueve tablas con un rol limitado de lectura/escritura, no ejecuta DDL. Configura BETA_INVITE como secreto para habilitar registros privados. PORT se lee del entorno. GET /healthz comprueba disponibilidad del proceso (la conexión se valida al iniciar y en las rutas de datos; los sondeos frecuentes no mantienen despierto el compute). La rama y subdirectorio son independientes del proyecto anterior; no cambiar el despliegue principal hasta aprobar la prueba. No almacenar secretos en Git.
 
 ## Reglas
 - Una cuenta puede publicar, comprar y alquilar. Se valida autorización en el servidor.
@@ -49,3 +49,10 @@ Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunc
 - Calendario de los próximos 90 días. Reservas aceptadas y artículos en uso bloquean fechas; las solicitudes pendientes no reservan. El propietario puede bloquear y desbloquear rangos para mantenimiento o uso personal. El servidor verifica los conflictos dentro de la transacción. No se muestran nombres o datos de pedidos en el calendario público.
 - Aplicar migrations/005.sql en la base rindeya antes de desplegar. La migración agrega tres tablas y conserva todos los registros previos.
 - Queda pendiente la verificación visual y de carga de fotos en dispositivos reales, el perfil comercial, programación de ofertas, garantías/disputas y APK.
+
+## Beta 0.6
+- Perfil comercial opcional por cuenta: nombre, ciudad, rubro y presentación; consentimiento explícito para publicar. Directorio público y enlaces a la vitrina. Perfil autodeclarado, no verificado. El administrador puede suspender/restaurar el perfil con motivo, sin alterar pedidos ni publicaciones de la cuenta.
+- Ofertas y alimentos con inicio programado opcional, evaluado en cada consulta y solicitud (sin cron ni procesos en segundo plano). No aparecen al público antes de su fecha de inicio; tampoco se exponen fotos directamente antes del inicio. El vencimiento se valida al aceptar y entregar. Para alimentos, inicio hasta siete días por adelantado y límite de retiro dentro de las 24 horas desde el inicio; esta regla no sustituye la obligación de conservar y entregar alimentos aptos.
+- Estadísticas privadas de vendedor en 7, 30 y 90 días, agregadas en la base de datos por fecha de Bolivia y tipo de operación. Solo se incluyen operaciones completadas; los importes no representan cobros verificados, dinero en custodia ni utilidad neta. El histórico anterior se preserva.
+- Aplicar migrations/006.sql en rindeya antes de desplegar. Agrega dos tablas e índices sin eliminar datos.
+- Pendiente: APK firmada y prueba física en Android, verificación de comercios, gestión de disputas y garantías.

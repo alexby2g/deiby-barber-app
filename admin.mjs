@@ -32,16 +32,25 @@ export function administration(db){
   async overview(user){
    await check(user);
    const stats=await one(q,`SELECT (SELECT COUNT(*) FROM ry_users) AS users,
-    (SELECT COUNT(*) FROM ry_listings l LEFT JOIN ry_moderation m ON m.listing_id=l.id WHERE l.active=1 AND COALESCE(m.hidden,0)=0 AND (l.expires IS NULL OR l.expires>?) AND (l.kind='rental' OR l.stock>0)) AS active_listings,
+    (SELECT COUNT(*) FROM ry_listings l LEFT JOIN ry_moderation m ON m.listing_id=l.id WHERE l.active=1 AND COALESCE(m.hidden,0)=0 AND (l.expires IS NULL OR l.expires>?) AND NOT EXISTS(SELECT 1 FROM ry_listing_schedule s WHERE s.listing_id=l.id AND s.starts_at>?) AND (l.kind='rental' OR l.stock>0)) AS active_listings,
     (SELECT COUNT(*) FROM ry_orders WHERE status='pending') AS pending,
     (SELECT COUNT(*) FROM ry_orders WHERE status='completed') AS completed,
     (SELECT COALESCE(SUM(total),0) FROM ry_orders WHERE status='completed') AS volume,
-    (SELECT COUNT(*) FROM ry_reports WHERE status='open') AS open_reports`,Date.now());
-   const listings=await q("SELECT l.id,l.title,l.kind,l.city,l.active,l.stock,l.expires,l.description,l.price,u.name AS seller,COALESCE(m.hidden,0) AS hidden,m.reason AS moderation_reason FROM ry_listings l JOIN ry_users u ON u.id=l.owner_id LEFT JOIN ry_moderation m ON m.listing_id=l.id ORDER BY l.created_at DESC LIMIT 100");
+    (SELECT COUNT(*) FROM ry_reports WHERE status='open') AS open_reports,
+    (SELECT COUNT(*) FROM ry_business_profiles WHERE visible=1 AND moderated=0) AS businesses,
+    (SELECT COUNT(*) FROM ry_listing_schedule s JOIN ry_listings l ON l.id=s.listing_id LEFT JOIN ry_moderation m ON m.listing_id=l.id WHERE s.starts_at>? AND l.active=1 AND COALESCE(m.hidden,0)=0 AND (l.expires IS NULL OR l.expires>?) AND l.stock>0) AS scheduled`,Date.now(),Date.now(),Date.now(),Date.now());
+   const listings=await q("SELECT l.id,l.title,l.kind,l.city,l.active,l.stock,l.expires,l.description,l.price,u.name AS seller,s.starts_at,COALESCE(m.hidden,0) AS hidden,m.reason AS moderation_reason FROM ry_listings l JOIN ry_users u ON u.id=l.owner_id LEFT JOIN ry_moderation m ON m.listing_id=l.id LEFT JOIN ry_listing_schedule s ON s.listing_id=l.id ORDER BY l.created_at DESC LIMIT 100");
    const reports=await q("SELECT r.id,r.listing_id,r.reason,r.detail,r.status,r.created_at,l.title,u.name AS reporter,COALESCE(m.hidden,0) AS hidden FROM ry_reports r JOIN ry_listings l ON l.id=r.listing_id JOIN ry_users u ON u.id=r.reporter_id LEFT JOIN ry_moderation m ON m.listing_id=l.id ORDER BY CASE WHEN r.status='open' THEN 0 ELSE 1 END,r.created_at DESC LIMIT 100");
    const auditRows=await q("SELECT a.action,a.reason,a.created_at,a.target_id FROM ry_admin_audit a ORDER BY a.created_at DESC LIMIT 50");
    const users=await q("SELECT u.id,u.name,u.city,u.created_at,(SELECT COUNT(*) FROM ry_listings l WHERE l.owner_id=u.id) AS listings FROM ry_users u ORDER BY u.created_at DESC LIMIT 100");
-   return {stats,listings,reports,audit:auditRows,users};
+   const businesses=await q('SELECT user_id,name,kind,description,city,visible,moderated FROM ry_business_profiles ORDER BY updated_at DESC LIMIT 100');
+   return {stats,listings,reports,audit:auditRows,users,businesses};
+  },
+  async moderateBusiness(user,id,hidden,reason){if(typeof hidden!=='boolean')err('Acción inválida.');
+   return db.transaction(async q=>{await check(user,q);const why=text(reason,300,3);if(!await one(q,'SELECT user_id FROM ry_business_profiles WHERE user_id=?'+db.lock,id))err('Perfil comercial no encontrado.',404);
+    await q('UPDATE ry_business_profiles SET moderated=?,moderation_reason=? WHERE user_id=?',hidden?1:0,why,id);
+    await audit(q,user,id,hidden?'hide_business':'restore_business',why);return {ok:true};
+   });
   },
   async moderate(user,id,hidden,reason){if(typeof hidden!=='boolean')err('Acción inválida.');return db.transaction(async q=>{
    await check(user,q);const why=text(reason,300,3);const l=await one(q,'SELECT id FROM ry_listings WHERE id=?'+db.lock,id);if(!l)err('Publicación no encontrada.',404);
