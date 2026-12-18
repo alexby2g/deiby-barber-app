@@ -521,3 +521,24 @@ dialog .close .ui-icon{width:20px;height:20px}
 .listing-more summary{cursor:pointer;font-weight:700}
 .listing-more[open] summary{margin-bottom:7px}
 .listing-more .btn{margin:3px 0 0}
+
+/* Mascota de marca: imágenes decorativas, sin reemplazar avisos ni controles. */
+.mascot-art{display:block;width:100px;height:116px;object-fit:contain;flex:none}
+.mascot-heading{display:flex;align-items:center;gap:16px;min-width:0}
+.mascot-heading>div{min-width:0}
+.seller-invitation .btn{flex-shrink:0}
+.publish-mascot{margin-bottom:16px}
+.publish-mascot .lead{margin-bottom:0}
+.mascot-notice{display:flex;align-items:flex-start;gap:12px}
+.mascot-notice .mascot-art{width:64px;height:76px}
+.hub-card.hub-solidarity{grid-template-columns:82px minmax(0,1fr)}
+.hub-solidarity .mascot-art{width:82px;height:100px}
+#toast.mascot-toast:not([hidden]){display:flex;align-items:center;gap:12px;padding:8px 16px 8px 9px;max-width:min(410px,calc(100vw - 24px))}
+.mascot-toast .mascot-art{width:52px;height:62px}
+@media(max-width:720px){
+ .mascot-heading{gap:10px}
+ .mascot-heading .mascot-art{width:72px;height:90px}
+ .mascot-notice .mascot-art{width:48px;height:60px}
+ .hub-card.hub-solidarity{grid-template-columns:64px minmax(0,1fr)}
+ .hub-solidarity .mascot-art{width:64px;height:80px}
+}
