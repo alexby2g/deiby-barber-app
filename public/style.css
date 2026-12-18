@@ -404,3 +404,18 @@ dialog .close .ui-icon{width:20px;height:20px}
 .launch-task p{overflow-wrap:anywhere}
 .launch-task h3{line-height:1.35;margin:0}
 @media(max-width:720px){.admin-groups{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-groups button:last-child{grid-column:1/-1}.admin-subtabs button{flex:1 1 85px;font-size:12px;min-height:42px}.control-columns{grid-template-columns:1fr}.launch-mini-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.launch-mini{padding:10px}.control-status{display:flex;flex-wrap:wrap}.launch-task .flex{flex-wrap:wrap}}
+
+/* Digital pilot onboarding: one-use invitation and opt-in guidance. */
+.pilot-entry{margin:18px 0}
+.pilot-steps{display:grid;gap:10px;margin:16px 0}
+.pilot-steps>div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:12px}
+.pilot-steps>div>strong,.pilot-steps>div>span{grid-column:1}
+.pilot-steps>div>span{font-size:13px;color:var(--muted)}
+.pilot-steps>div>button{grid-column:2;grid-row:1/3}
+.pilot-record h3{margin:0;overflow-wrap:anywhere}
+.pilot-record .meta{margin:6px 0}
+.pilot-record .flex{flex-wrap:wrap}
+.pilot-filter{display:flex;align-items:end;gap:16px;justify-content:space-between;flex-wrap:wrap}
+.pilot-filter label{min-width:0;max-width:100%;flex:1 1 240px}
+.pilot-filter .meta{flex:1 1 220px}
+@media(max-width:480px){.pilot-steps>div{grid-template-columns:1fr}.pilot-steps>div>button{grid-column:1;grid-row:auto;justify-self:start}.pilot-filter label{flex-basis:100%}}
