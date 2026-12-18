@@ -11,6 +11,7 @@ import {commerce} from './business.mjs';
 import {trustService} from './trust.mjs';
 import {growthService} from './growth.mjs';
 import {commercialService} from './commercial.mjs';
+import {launchService} from './launch.mjs';
 import {operationsService} from './operations.mjs';
 import {financeService} from './finance.mjs';
 import {warehouseService} from './warehouse.mjs';
@@ -33,7 +34,7 @@ async function body(req,max=1100000){
 }
 const files={'/document.css':['document.css','text/css; charset=utf-8'],'/document.js':['document.js','text/javascript; charset=utf-8'],'/terms.html':['terms.html','text/html; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/manifest.webmanifest':['manifest.webmanifest','application/manifest+json'],'/sw.js':['sw.js','text/javascript; charset=utf-8'],'/icon-192.png':['icon-192.png','image/png'],'/icon-512.png':['icon-512.png','image/png'],'/offline.html':['offline.html','text/html; charset=utf-8'],'/logo.svg':['logo.svg','image/svg+xml'],'/ui-icons.svg':['ui-icons.svg','image/svg+xml'],'/hero-community.webp':['hero-community.webp','image/webp'],'/dm-sans-regular.woff':['dm-sans-regular.woff','font/woff'],'/dm-sans-bold.woff':['dm-sans-bold.woff','font/woff'],'/dm-sans-OFL.txt':['dm-sans-OFL.txt','text/plain; charset=utf-8']};
 export async function makeServer({db,secure=process.env.NODE_ENV==='production',invite=process.env.BETA_INVITE||'',pushOptions}={}) {
- db??=await openDb();const market=marketplace(db),admin=administration(db),push=pushService(db,pushOptions),business=commerce(db,market),trust=trustService(db,admin),growth=growthService(db,market,business,admin),commercial=commercialService(db,admin),payments=paymentService(db),hub=hubService(db,admin),warehouse=warehouseService(db,admin),finance=financeService(db,admin),operations=operationsService(db,admin);
+ db??=await openDb();const market=marketplace(db),admin=administration(db),push=pushService(db,pushOptions),business=commerce(db,market),trust=trustService(db,admin),growth=growthService(db,market,business,admin),commercial=commercialService(db,admin),payments=paymentService(db),hub=hubService(db,admin),warehouse=warehouseService(db,admin),finance=financeService(db,admin),operations=operationsService(db,admin),launch=launchService(db,admin);
  const rates=new Map();
  function limit(key,max,ms){const now=Date.now();if(rates.size>5000)for(const [k,v] of rates)if(v.until<=now)rates.delete(k);if(rates.size>10000)rates.clear();let x=rates.get(key);if(!x||x.until<=now)x={count:0,until:now+ms};rates.set(key,x);if(++x.count>max)bad('Demasiados intentos, espera unos minutos.',429)}
  const rawSession=req=>(req.headers.cookie||'').match(/(?:^|;\s*)ry_session=([a-f0-9]{64})(?:;|$)/)?.[1];
@@ -50,8 +51,8 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
   const send=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))};
   try{
    const url=new URL(req.url,'http://local'),path=url.pathname,method=req.method;
-   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.14.0'});
-   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,pushPublicKey:push.publicKey,termsVersion:TERMS_VERSION,hubPilotVersion:HUB_PILOT_VERSION,version:'0.14.0'});
+   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.15.0'});
+   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,pushPublicKey:push.publicKey,termsVersion:TERMS_VERSION,hubPilotVersion:HUB_PILOT_VERSION,version:'0.15.0'});
    if(method==='GET'&&files[path]){const [f,type]=files[path];res.writeHead(200,{'Content-Type':type});return res.end(await readFile(new URL('./public/'+f,import.meta.url)))}
    if(method==='GET'&&path==='/api/listings')return send(await market.listings());
    if(method==='GET'&&path==='/api/businesses')return send(await business.directory());
@@ -121,6 +122,9 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
    if(method==='GET'&&payment)return send(await payments.details(u,payment[1]));
    if(method==='GET'&&qrImage){const data=await payments.image(u,qrImage[1],qrImage[2]);const [,type,encoded]=data.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/)||[];if(!encoded)bad('QR no disponible.',404);res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store, private','Content-Disposition':'inline'});return res.end(Buffer.from(encoded,'base64'))}
 
+   const launchTask=path.match(/^\/api\/admin\/launch\/([a-z-]+)$/);
+   if(method==='GET'&&path==='/api/admin/launch')return send(await launch.overview(u));
+   if(method==='GET'&&launchTask)return send(await launch.history(u,launchTask[1]));
    const operationsDoc=path.match(/^\/api\/admin\/operations\/document\/(plan|agreement|label|move|settlement)\/([a-f0-9-]+)$/);
    const operationsQr=path.match(/^\/api\/admin\/operations\/qr\/([a-f0-9-]+)$/);
    const ownerTrack=path.match(/^\/api\/hub\/([a-f0-9-]+)\/(track|summary)$/);
@@ -163,6 +167,7 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
     const notify=(result,status=200)=>{const {recipient,recipients=[],...data}=result;send(data,status);for(const id of new Set([recipient,...recipients].filter(Boolean)))push.send(id).catch(()=>console.warn('Notificación push no enviada.'))};
     if(path==='/api/terms/accept'){await acceptTerms(db.query,u.id,b);return send({termsAccepted:true})}
     if(payment){limit('payment:'+u.id,20,60000);return notify(await payments.action(u,payment[1],b))}
+    if(launchTask)return send(await launch.update(u,launchTask[1],b));
     if(path==='/api/admin/finance/rates')return send(await finance.rates(u,b),201);
     if(path==='/api/admin/finance/operations')return send(await finance.quote(u,b),201);
     if(financeOp)return send(await finance.transition(u,financeOp[1],b));
