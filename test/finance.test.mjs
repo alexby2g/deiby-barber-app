@@ -1,0 +1,75 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {openDb} from '../db.mjs';
+import {makeServer} from '../server.mjs';
+import {TERMS_VERSION} from '../payments.mjs';
+const sim={simulation:true,confirmed:true};
+async function setup(t){
+ const db=await openDb({url:'',filename:':memory:'}),server=await makeServer({db,secure:false,invite:''});await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(async()=>{await new Promise(r=>server.close(r));db.close()});
+ const root='http://127.0.0.1:'+server.address().port+'/api/';
+ const call=async(path,b,cookie)=>{const r=await fetch(root+path,{method:b===undefined?'GET':'POST',headers:{...(b===undefined?{}:{'Content-Type':'application/json'}),...(cookie?{Cookie:cookie}:{})},body:b===undefined?undefined:JSON.stringify(b)});return {status:r.status,data:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0]}};
+ const register=name=>call('register',{name,email:name+'@example.test',password:'password-test-123',city:'Trinidad',termsAccepted:true,termsVersion:TERMS_VERSION});
+ const [customer,staff]=await Promise.all(['customer','staff'].map(register));
+ await db.query('INSERT INTO ry_admin_claim(id,token_hash,expires,claimed_by,claimed_at) VALUES(1,?,?,?,?)','test',Date.now()+100000,staff.data.id,Date.now());
+ const api=(p,b)=>call('admin/finance'+p,b,staff.cookie);
+ const warehouse=(p,b)=>call('admin/warehouse'+p,b,staff.cookie);
+ const lotMove=async(mode,qty,action)=>{const l=await warehouse('/simulation',{...sim,title:'Lote ficticio '+mode,zone:'SIM-A1',condition:'Buen estado ficticio',qty,mode});assert.equal(l.status,201);const id=l.data.id;
+ for(const a of ['reserve',action])assert.equal((await warehouse('/simulation/'+id+'/move',{...sim,action:a,qty,note:'Prueba de movimiento'})).status,200);
+ return (await warehouse('/simulation/'+id)).data.history[0].id};
+ const rates=async(b={})=>api('/rates',{...sim,saleBps:1000,rentalBps:1500,storageCents:200,...b});
+ return {db,call,customer,staff,api,lotMove,rates};
+}
+test('finanzas: privacidad, ausencia de tarifas, confirmación y donación sin cobro',async t=>{
+ const {api,call,customer,lotMove,rates,db}=await setup(t);
+ assert.equal((await call('admin/finance')).status,401);
+ assert.equal((await call('admin/finance',undefined,customer.cookie)).status,403);
+ assert.equal((await call('admin/finance/rates',{...sim,saleBps:1000,rentalBps:1000,storageCents:0},customer.cookie)).status,403);
+ assert.equal((await rates({confirmed:false})).status,400);
+ assert.equal((await rates({saleBps:10001})).status,400);
+ const donation=await lotMove('donation',3,'donation_delivery'),sale=await lotMove('consignment',2,'sale_delivery');
+ const r=(await api('')).data;assert.equal(r.rates,null);assert.equal(r.paymentsEnabled,false);assert.equal(r.stats.donationUnits,3);assert.equal(r.stats.donationDeliveries,1);assert.deepEqual(r.eligible.map(x=>x.id),[sale]);
+ assert.equal((await api('/operations',{...sim,moveId:sale,priceCents:5000,storageDays:2})).status,409);
+ const rate=(await rates()).data.id;
+ assert.equal((await api('/operations',{...sim,moveId:donation,rateId:rate,priceCents:5000,storageDays:2})).status,409);
+ assert.equal((await api('/operations',{...sim,moveId:sale,rateId:rate,priceCents:100,storageDays:2})).status,400);
+ for(const table of ['ry_listings','ry_orders','ry_order_payments','ry_finance_sim_operations'])assert.equal(Number((await db.query('SELECT COUNT(*) AS n FROM '+table))[0].n),0);
+});
+test('finanzas: reparto exacto, duplicados concurrentes, historial y separación de caja y resultado',async t=>{
+ const {api,lotMove,rates,db}=await setup(t),moveId=await lotMove('consignment',2,'sale_delivery'),rateId=(await rates()).data.id;
+ const b={...sim,moveId,rateId,priceCents:5000,storageDays:2};
+ const rr=await Promise.all([api('/operations',b),api('/operations',b)]);assert.deepEqual(rr.map(x=>x.status).sort(),[201,409]);
+ const {id,gross,commission,storage,owner}=rr.find(x=>x.status===201).data;assert.deepEqual([gross,commission,storage,owner],[10000,1000,800,8200]);
+ const stage=(status,extra={})=>api('/operations/'+id,{...sim,status,note:'Confirmación ficticia de práctica',...extra});
+ assert.equal((await stage('settled')).status,409);
+ assert.equal((await stage('received',{simulation:false})).status,400);
+ let s=(await api('')).data.stats;assert.equal(s.quoted,10000);assert.equal(s.cash,0);assert.equal(s.revenue,0);
+ await rates({saleBps:5000,storageCents:1000});assert.equal((await api('')).data.operations[0].owner_cents,8200);
+ assert.equal((await stage('received')).status,200);assert.equal((await stage('received')).status,409);
+ s=(await api('')).data.stats;assert.deepEqual([s.cash,s.pending,s.revenue,s.result],[10000,8200,1800,1800]);assert.equal((await stage('void')).status,409);
+ assert.equal((await stage('settled')).status,200);assert.equal((await stage('settled')).status,409);
+ s=(await api('')).data.stats;assert.deepEqual([s.cash,s.pending,s.paid,s.revenue,s.result],[1800,0,8200,1800,1800]);
+ assert.deepEqual((await api('/operations/'+id)).data.events.map(x=>x.status),['quoted','received','settled']);
+ assert.equal(Number((await db.query('SELECT COUNT(*) AS n FROM ry_orders'))[0].n),0);
+});
+test('finanzas: alquiler por día, rate obsoleto, anulación y redondeo de centavos',async t=>{
+ const {api,lotMove,rates}=await setup(t),moveId=await lotMove('rental',3,'loan_out'),old=(await rates()).data.id,rateId=(await rates({rentalBps:1250,storageCents:10})).data.id;
+ const b={...sim,moveId,rateId,priceCents:101,rentalDays:3,storageDays:2};
+ assert.equal((await api('/operations',{...b,rateId:old})).status,409);
+ assert.equal((await api('/operations',{...b,rentalDays:0})).status,400);
+ const r=await api('/operations',b);assert.equal(r.status,201);assert.deepEqual([r.data.gross,r.data.commission,r.data.storage,r.data.owner],[909,114,60,735]);
+ assert.equal((await api('/operations/'+r.data.id,{...sim,status:'void',note:'Anular ejemplo de alquiler'})).status,200);
+ assert.equal((await api('/operations',b)).status,409);assert.equal((await api('')).data.stats.quoted,0);
+});
+test('finanzas: gastos y servicios ficticios no crean membresías ni promociones reales',async t=>{
+ const {api,db}=await setup(t);
+ const x=await api('/cash',{...sim,kind:'expense',amountCents:1000,label:'Gasto ficticio de luz'});assert.equal(x.status,201);
+ assert.equal((await api('/cash',{...sim,kind:'expense',amountCents:-1,label:'Gasto ficticio'})).status,400);
+ assert.equal((await api('/cash',{...sim,kind:'featured',days:1})).status,409);
+ assert.equal((await api('/cash',{...sim,kind:'featured',days:3})).data.amount,500);
+ assert.equal((await api('/cash',{...sim,kind:'plus',amountCents:999999})).data.amount,4900);
+ let s=(await api('')).data.stats;assert.deepEqual([s.featured,s.plus,s.expenses,s.revenue,s.cash,s.result],[500,4900,1000,5400,4400,4400]);
+ assert.equal((await api('/cash/'+x.data.id+'/void',{...sim,note:'Anulación de gasto ficticio'})).status,200);
+ assert.equal((await api('/cash/'+x.data.id+'/void',{...sim,note:'Repetición ficticia'})).status,409);
+ s=(await api('')).data.stats;assert.deepEqual([s.expenses,s.cash,s.result],[0,5400,5400]);
+ for(const table of ['ry_memberships','ry_promotions','ry_order_payments'])assert.equal(Number((await db.query('SELECT COUNT(*) AS n FROM '+table))[0].n),0);
+});
