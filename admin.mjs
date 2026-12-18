@@ -47,8 +47,9 @@ export function administration(db){
    return {stats,listings,reports,audit:auditRows,users,businesses};
   },
   async moderateBusiness(user,id,hidden,reason){if(typeof hidden!=='boolean')err('Acción inválida.');
-   return db.transaction(async q=>{await check(user,q);const why=text(reason,300,3);if(!await one(q,'SELECT user_id FROM ry_business_profiles WHERE user_id=?'+db.lock,id))err('Perfil comercial no encontrado.',404);
+   return db.transaction(async q=>{await check(user,q);const why=text(reason,300,3);await one(q,'SELECT id FROM ry_users WHERE id=?'+db.lock,id);if(!await one(q,'SELECT user_id FROM ry_business_profiles WHERE user_id=?'+db.lock,id))err('Perfil comercial no encontrado.',404);
     await q('UPDATE ry_business_profiles SET moderated=?,moderation_reason=? WHERE user_id=?',hidden?1:0,why,id);
+    if(hidden)await q("UPDATE ry_account_reviews SET status='revoked',decision='Perfil comercial suspendido.',updated_at=? WHERE user_id=? AND status IN ('pending','approved')",Date.now(),id);
     await audit(q,user,id,hidden?'hide_business':'restore_business',why);return {ok:true};
    });
   },

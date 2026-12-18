@@ -9,3 +9,13 @@
 #dialog-content>.flex.between:first-child{flex-wrap:nowrap;align-items:flex-start}#dialog-content>.flex.between:first-child h2{min-width:0;overflow-wrap:anywhere}#dialog-content>.flex.between:first-child .close{flex:none}
 #stats-period{width:auto;min-height:40px;padding:8px 10px;max-width:100%}.earn-summary{margin:14px 0}.stats-breakdown{display:grid;gap:13px}.stats-breakdown strong,.stats-breakdown span{font-size:13px}.stats-breakdown progress{display:block;width:100%;height:12px;border:0;border-radius:8px;overflow:hidden;accent-color:var(--green);margin:6px 0}.stats-breakdown progress::-webkit-progress-bar{background:#e7eee2;border-radius:8px}.stats-breakdown progress::-webkit-progress-value{background:var(--green);border-radius:8px}.stats-detail{margin-top:15px;padding:12px 0;border-top:1px solid var(--line)}.stats-detail summary{font-weight:700;cursor:pointer;color:var(--forest)}.stats-days>div{font-size:13px;padding:8px 0;border-bottom:1px solid var(--line)}.business-actions{margin-top:15px}.store-header{display:flex;align-items:flex-start;gap:13px;background:#eef5e7;border-radius:15px;padding:16px;margin:15px 0}.store-icon{width:50px;height:50px;display:grid;place-items:center;background:var(--forest);color:var(--mint);border-radius:14px;font-size:30px;flex:none}.store-header p{margin:6px 0}.store-description{white-space:pre-wrap;overflow-wrap:anywhere}.store-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.store-list .listing-body{padding:10px}.store-list .listing h3{overflow-wrap:anywhere}.store-list .listing .price{font-size:18px}.store-list .btn{font-size:12px;padding:8px 5px}@media(max-width:420px){.store-list{grid-template-columns:1fr}.store-list .photo,.store-list .placeholder{aspect-ratio:16/9}.stats-days>div{gap:4px}.earn-summary .stat{padding:12px}}
 .business-directory{display:grid;gap:9px;margin-top:12px}.business-result{width:100%;border:1px solid var(--line);border-radius:13px;background:white;display:flex;gap:12px;align-items:center;text-align:left;padding:12px;color:var(--ink)}.business-result>span:nth-child(2){min-width:0;flex:1;overflow-wrap:anywhere}.business-result small{display:block;font-size:12px;line-height:1.5;color:var(--muted)}.business-result .store-icon{width:42px;height:42px;font-size:24px}
+
+/* Trust and transaction records */
+.trust-panel{margin:12px 0;padding:14px;min-width:0}
+.trust-panel h3{margin-top:10px}
+.trust-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.trust-thread{max-height:360px;overflow:auto;margin:8px 0}
+.trust-panel small{color:var(--muted)}
+.reviewed{align-self:flex-start;background:#e0f2da;color:#174d35;white-space:normal}
+.admin-tabs{flex-wrap:wrap}
+.admin-tabs button{flex:1 1 110px}

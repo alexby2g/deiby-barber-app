@@ -56,3 +56,10 @@ Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunc
 - Estadísticas privadas de vendedor en 7, 30 y 90 días, agregadas en la base de datos por fecha de Bolivia y tipo de operación. Solo se incluyen operaciones completadas; los importes no representan cobros verificados, dinero en custodia ni utilidad neta. El histórico anterior se preserva.
 - Aplicar migrations/006.sql en rindeya antes de desplegar. Agrega dos tablas e índices sin eliminar datos.
 - Pendiente: APK firmada y prueba física en Android, verificación de comercios, gestión de disputas y garantías.
+
+## Beta 0.7
+- Reclamos privados por pedido, con un relato, respuestas de ambas partes, estado y nota administrativa. Un reclamo por pedido; retirarlo o cerrarlo no cambia el pedido ni ejecuta pagos. El administrador ve solo los datos del reclamo, no la conversación privada. No puede resolver una operación propia.
+- Garantías de alquiler: comprador y vendedor registran por separado la entrega y devolución completa del importe pactado. No hay cobro ni custodia; son declaraciones de las partes, no comprobantes de pago.
+- Revisión manual de perfil personal o comercial con referencia pública. La etiqueta «Perfil revisado» no verifica identidad ni garantiza solvencia, calidad o seguridad. Cambios en el perfil comercial o suspensión invalidan la revisión. No hay autoaprobación; una cuenta administradora necesita revisión independiente.
+- Aplicar migrations/007.sql en rindeya antes de desplegar. Agrega cuatro tablas e índices sin eliminar registros.
+- Pendiente: pruebas físicas de Android y APK firmada, verificación de identidad y pagos (no implementados).

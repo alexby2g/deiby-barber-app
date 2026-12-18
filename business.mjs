@@ -11,12 +11,17 @@ export function commerce(db,market){
   async save(user,b){
    if(!types.includes(b.kind)||typeof b.visible!=='boolean')fail('Selecciona el tipo de negocio y si quieres mostrarlo.');
    const name=txt(b.name,80),description=txt(b.description,500,0),city=txt(b.city,80),now=Date.now();
-   await q('INSERT INTO ry_business_profiles(user_id,name,kind,description,city,visible,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET name=excluded.name,kind=excluded.kind,description=excluded.description,city=excluded.city,visible=excluded.visible,updated_at=excluded.updated_at',user.id,name,b.kind,description,city,b.visible?1:0,now,now);
+   await db.transaction(async q=>{
+    await first(q,'SELECT id FROM ry_users WHERE id=?'+db.lock,user.id);
+    const old=await first(q,'SELECT name,kind,description,city,visible FROM ry_business_profiles WHERE user_id=?',user.id);
+    if(!old||old.name!==name||old.kind!==b.kind||old.description!==description||old.city!==city||Boolean(old.visible)!==b.visible)await q("UPDATE ry_account_reviews SET status='revoked',decision='Datos comerciales modificados. Solicita una revisión nueva.',updated_at=? WHERE user_id=? AND status IN ('pending','approved')",now,user.id);
+    await q('INSERT INTO ry_business_profiles(user_id,name,kind,description,city,visible,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET name=excluded.name,kind=excluded.kind,description=excluded.description,city=excluded.city,visible=excluded.visible,updated_at=excluded.updated_at',user.id,name,b.kind,description,city,b.visible?1:0,now,now);
+   });
    return {ok:true};
   },
-  async directory(){const now=Date.now();return q("SELECT b.user_id,b.name,b.kind,b.description,b.city,(SELECT COUNT(*) FROM ry_listings l LEFT JOIN ry_moderation m ON m.listing_id=l.id LEFT JOIN ry_listing_schedule s ON s.listing_id=l.id WHERE l.owner_id=b.user_id AND l.active=1 AND COALESCE(m.hidden,0)=0 AND (l.expires IS NULL OR l.expires>?) AND (s.starts_at IS NULL OR s.starts_at<=?) AND (l.kind='rental' OR l.stock>0)) AS available FROM ry_business_profiles b WHERE b.visible=1 AND b.moderated=0 ORDER BY b.updated_at DESC LIMIT 100",now,now)},
+  async directory(){const now=Date.now();return q("SELECT b.user_id,b.name,b.kind,b.description,b.city,CASE WHEN EXISTS(SELECT 1 FROM ry_account_reviews ar WHERE ar.user_id=b.user_id AND ar.scope='business' AND ar.status='approved') THEN 1 ELSE 0 END AS reviewed,(SELECT COUNT(*) FROM ry_listings l LEFT JOIN ry_moderation m ON m.listing_id=l.id LEFT JOIN ry_listing_schedule s ON s.listing_id=l.id WHERE l.owner_id=b.user_id AND l.active=1 AND COALESCE(m.hidden,0)=0 AND (l.expires IS NULL OR l.expires>?) AND (s.starts_at IS NULL OR s.starts_at<=?) AND (l.kind='rental' OR l.stock>0)) AS available FROM ry_business_profiles b WHERE b.visible=1 AND b.moderated=0 ORDER BY b.updated_at DESC LIMIT 100",now,now)},
   async publicProfile(id){
-   const profile=await first(q,'SELECT user_id,name,kind,description,city FROM ry_business_profiles WHERE user_id=? AND visible=1 AND moderated=0',id);
+   const profile=await first(q,"SELECT b.user_id,b.name,b.kind,b.description,b.city,CASE WHEN EXISTS(SELECT 1 FROM ry_account_reviews ar WHERE ar.user_id=b.user_id AND ar.scope='business' AND ar.status='approved') THEN 1 ELSE 0 END AS reviewed FROM ry_business_profiles b WHERE b.user_id=? AND b.visible=1 AND b.moderated=0",id);
    if(!profile)fail('Perfil comercial no disponible.',404);
    const [listings,reputation]=await Promise.all([market.listings(id,true),market.reputation(id)]);
    return {profile,listings,reputation};
