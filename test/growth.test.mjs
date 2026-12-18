@@ -44,13 +44,13 @@ test('destacados: solicitud única, autorización administrativa, orden de catá
  assert.equal((await market.listings()).find(x=>x.id===l.id).featured_until,null);
  await assert.rejects(growth.decide(buyer,p.id,{action:'approve',reason:'Revisión'}),/Solo administración/);
  await growth.decide(staff,p.id,{action:'approve',reason:'Aprobado en prueba'});
- assert.equal((await market.listings())[0].id,l.id);assert.ok(Number((await market.listings())[0].featured_until)>Date.now());assert.equal((await growth.mine(seller,l.id)).history[0].status,'active');
+ assert.equal((await market.listings())[0].id,l.id);assert.ok(Number((await market.listings())[0].featured_until)>Date.now());assert.equal((await growth.mine(seller,l.id)).history.find(x=>x.id===p.id).status,'active');
  await market.toggle(seller,l.id,false);assert.ok(!(await market.listings()).some(x=>x.id===l.id));await market.toggle(seller,l.id,true);
- await db.query('UPDATE ry_promotions SET ends_at=? WHERE id=?',Date.now()-1,p.id);assert.equal((await growth.mine(seller,l.id)).history[0].status,'expired');assert.equal((await market.listings())[0].id,newer.id);
+ await db.query('UPDATE ry_promotions SET ends_at=? WHERE id=?',Date.now()-1,p.id);assert.equal((await growth.mine(seller,l.id)).history.find(x=>x.id===p.id).status,'expired');assert.equal((await market.listings())[0].id,newer.id);
  const p2=await growth.request(seller,l.id,7);await growth.decide(staff,p2.id,{action:'approve',reason:'Aprobado en prueba'});
  await market.edit(seller,l.id,{...payload,title:'Título modificado'});
- assert.equal((await growth.mine(seller,l.id)).history[0].status,'cancelled');assert.equal((await market.listings()).find(x=>x.id===l.id).featured_until < Date.now(),true);
- const p3=await growth.request(seller,l.id,1);await admin.moderate(staff,l.id,true,'Suspender');assert.equal((await growth.mine(seller,l.id)).history[0].status,'cancelled');await assert.rejects(growth.decide(staff,p3.id,{action:'approve',reason:'No permitido'}),/no está disponible/);
+ assert.equal((await growth.mine(seller,l.id)).history.find(x=>x.id===p2.id).status,'cancelled');assert.equal((await market.listings()).find(x=>x.id===l.id).featured_until < Date.now(),true);
+ const p3=await growth.request(seller,l.id,1);await admin.moderate(staff,l.id,true,'Suspender');assert.equal((await growth.mine(seller,l.id)).history.find(x=>x.id===p3.id).status,'cancelled');await assert.rejects(growth.decide(staff,p3.id,{action:'approve',reason:'No permitido'}),/no está disponible/);
 });
 test('destacados de comida no superan su hora de retiro; rechazo y cancelación preservan historial',async t=>{
  const {seller,staff,other,growth,publish}=await setup(t);
@@ -60,7 +60,7 @@ test('destacados de comida no superan su hora de retiro; rechazo y cancelación 
  const history=(await growth.mine(seller,l.id)).history;assert.equal(Number(history[0].ends_at),expires);
  await assert.rejects(growth.cancel(other,p.id),/no encontrada/);await growth.cancel(seller,p.id);
  const p2=await growth.request(seller,l.id,1);await growth.decide(staff,p2.id,{action:'reject',reason:'No apto para destacar'});
- assert.equal((await growth.mine(seller,l.id)).history[0].status,'rejected');
+ const final=(await growth.mine(seller,l.id)).history;assert.equal(final.find(x=>x.id===p2.id).status,'rejected');assert.equal(final.find(x=>x.id===p.id).status,'cancelled');
 });
 test('chat: mensajes sin leer por participante, lectura monotónica y sin acceso de terceros',async t=>{
  const {seller,buyer,other,market,publish}=await setup(t);const l=await publish(),o=await market.request(buyer,l.id,{qty:1});
