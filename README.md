@@ -189,3 +189,9 @@ Sin estas variables, el servicio arranca sin consultar la nueva tabla Postgres, 
 - El diálogo usa los colores claro/oscuro de RindeYa y se adapta a móvil y escritorio. Las acciones de cancelación/revocación se distinguen visualmente. El teclado puede cerrar con Escape, el foco inicial queda en la opción segura y se restaura al volver.
 - Se mantiene abierto el formulario o diálogo anterior cuando corresponda; regresar no envía cambios ni descarta el borrador. Los avisos de éxito siguen apareciendo dentro de RindeYa. Se conservan las validaciones, permisos, condiciones de pago y reglas de los pedidos; no hay migración de datos.
 - El aviso propio del navegador para instalar la aplicación sigue siendo el permitido por el sistema operativo.
+
+## Beta 0.17.7 — Mascota protagonista de la portada
+
+- La foto de bienvenida se reemplaza por una ilustración original de la mascota aprobada de RindeYa: personaje con la ropa y los colores de marca, gesto de bienvenida, caja, pan y herramientas.
+- Ilustración transparente optimizada en WebP, con fondo adaptable al modo claro y oscuro. En pantallas amplias se mantiene al lado del mensaje; en teléfonos estrechos se muestra completa debajo del texto para no recortar la cara ni los objetos. Se conservan el mensaje y las acciones de inicio.
+- Cambio exclusivamente visual, sin modificación a usuarios, publicaciones, pedidos ni base de datos.

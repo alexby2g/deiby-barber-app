@@ -707,3 +707,28 @@ dialog .close{width:44px;height:44px;min-width:44px;flex:none}
 :root[data-theme="dark"] #confirm-dialog.caution #confirm-commit:hover{background:#bb5149}
 @media(max-width:420px){#confirm-dialog{padding:19px;border-radius:18px}.confirm-symbol{width:50px;height:50px;font-size:29px;margin-bottom:12px}.confirm-actions{grid-template-columns:minmax(0,1fr)}.confirm-actions .btn{min-height:48px;font-size:16px}.confirm-message{margin-bottom:18px}}
 @media(max-height:430px){#confirm-dialog{padding:16px}.confirm-symbol{width:40px;height:40px;font-size:24px;margin-bottom:8px}.confirm-message{margin-bottom:12px}.confirm-actions{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}}
+
+/* 0.17.7 – portada de bienvenida con la mascota de RindeYa. */
+.home-compact .hero-mascot{
+ position:relative;display:grid;place-items:center;align-self:stretch;
+ min-height:235px;height:100%;max-height:none;
+ background:radial-gradient(ellipse at 58% 70%,#b8d8bf 0%,#d8e9d6 43%,#e6eee0 78%);
+}
+.home-compact .hero-mascot img{
+ position:absolute;inset:0;width:100%;height:100%;min-height:0;max-height:none;
+ padding:9px 12px 0;object-fit:contain;object-position:50% 100%;
+}
+:root[data-theme="dark"] .home-compact .hero-mascot{
+ background:radial-gradient(ellipse at 58% 70%,#3f6551 0%,#2c493d 45%,#243932 78%);
+}
+:root[data-theme="dark"] .home-compact .hero-mascot img{filter:none}
+@media(max-width:720px) and (min-width:481px){
+ .home-compact{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+ .home-compact .hero-mascot{min-height:200px}
+}
+@media(max-width:480px){
+ .home-compact{grid-template-columns:minmax(0,1fr)}
+ .home-compact .hero-copy{padding:17px 16px 5px}
+ .home-compact .hero-mascot{min-height:0;height:clamp(150px,43vw,194px);max-height:none;order:initial}
+ .home-compact .hero-mascot img{padding:4px 9px 0}
+}
