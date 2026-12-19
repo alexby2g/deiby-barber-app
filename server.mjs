@@ -78,8 +78,8 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
   const send=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))};
   try{
    const url=new URL(req.url,'http://local'),path=url.pathname,method=req.method;
-   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.18.0'});
-   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,betaRequestsEnabled:betaRequests.enabled&&!!invite,pushPublicKey:push.publicKey,termsVersion:TERMS_VERSION,hubPilotVersion:HUB_PILOT_VERSION,emailVerificationEnabled:verification.enabled,emailVerificationRequired:verification.required,version:'0.18.0'});
+   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.18.1'});
+   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,betaRequestsEnabled:betaRequests.enabled&&!!invite,pushPublicKey:push.publicKey,termsVersion:TERMS_VERSION,hubPilotVersion:HUB_PILOT_VERSION,emailVerificationEnabled:verification.enabled,emailVerificationRequired:verification.required,version:'0.18.1'});
    if((method==='GET'||method==='HEAD')&&path==='/descargar/RindeYa.apk'){
     const apk=await readFile(new URL('./public/downloads/RindeYa-Beta.apk',import.meta.url));
     res.writeHead(200,{'Content-Type':'application/vnd.android.package-archive','Content-Disposition':'attachment; filename="RindeYa-Beta.apk"','Content-Length':apk.length});

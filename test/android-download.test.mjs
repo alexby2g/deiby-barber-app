@@ -11,6 +11,12 @@ test('Android beta: descarga oficial, QR y asociación digital pública; sin byp
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  t.after(async()=>{await new Promise(r=>server.close(r));db.close()});
  const origin='http://127.0.0.1:'+server.address().port;
+ const home=await (await fetch(origin+'/')).text();
+ assert.match(home,/<footer class="legal-footer"><a href="\/descargar">Descargar aplicación<\/a>/);
+ const app=await (await fetch(origin+'/app.js')).text();
+ const account=app.slice(app.indexOf('async function account()'),app.indexOf('function adminClaim()'));
+ assert.match(account,/<a class="btn quiet full" href="\/descargar">[\s\S]*?Descargar aplicación · Código QR/);
+ assert.match(account,/Instalar en mi celular/);
  const page=await fetch(origin+'/descargar');
  assert.equal(page.status,200);
  assert.match(await page.text(),/href="\/descargar\/RindeYa\.apk"/);

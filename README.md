@@ -218,3 +218,8 @@ GRANT UPDATE(status,resolved_at,resolved_by) ON ry_inquiry_reports TO rindeya_ap
 ```
 
 - Mantener el APK y QR existentes; la aplicación Android carga la propia web de RindeYa. Las consultas no modifican la mensajería de pedidos en curso.
+
+## Beta 0.18.1 — Acceso a descarga y QR
+
+- En Mi cuenta, el enlace destacado «Descargar aplicación · Código QR» abre la página pública oficial de descarga. También se puede acceder sin cuenta desde el pie de página.
+- Se conserva la instalación web, la APK firmada existente, el mismo QR y las invitaciones de la beta. Sin migración de datos.
