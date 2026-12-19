@@ -146,3 +146,10 @@ Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunc
 - Personaje de marca inspirado en el retrato del fundador, con cinco poses aprobada/base y derivadas: bienvenida, publicación guiada, confirmaciones de éxito, advertencia de pago directo y Solidario. Imágenes decorativas locales en WebP transparente, sin animación ni interacción.
 - Las confirmaciones aparecen después de las respuestas exitosas existentes de la API. La advertencia conserva el texto íntegro: el QR no está protegido o verificado por RindeYa. Solidario permanece en preapertura.
 - Sin servicios, migraciones ni cambios al flujo de pedidos, pagos o permisos.
+
+## Beta 0.17.2 — Registro y control de sesiones
+
+- El formulario de registro confirma la contraseña, permite mostrarla u ocultarla y aclara que el correo registrado aún no está verificado. La confirmación no se guarda.
+- La publicación exige una sesión y términos vigentes en el servidor; en la revisión se muestra el responsable de la oferta. Se conserva el flujo de publicación tras ingresar con una invitación individual.
+- En Mi cuenta → Seguridad y configuración → Seguridad y recuperación → Cerrar otras sesiones se puede consultar cuántas sesiones adicionales hay y revocarlas con la contraseña actual, sin cerrar esta sesión. No se exponen tokens ni datos de otros usuarios.
+- No se modifican los requisitos de la beta ni la base de datos. La verificación por correo/SMS queda pendiente de integrar un proveedor real; la revisión manual del perfil no equivale a verificar identidad.

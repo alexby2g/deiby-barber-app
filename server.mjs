@@ -52,8 +52,8 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
   const send=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))};
   try{
    const url=new URL(req.url,'http://local'),path=url.pathname,method=req.method;
-   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.17.1'});
-   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,pushPublicKey:push.publicKey,termsVersion:TERMS_VERSION,hubPilotVersion:HUB_PILOT_VERSION,version:'0.17.1'});
+   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.17.2'});
+   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,pushPublicKey:push.publicKey,termsVersion:TERMS_VERSION,hubPilotVersion:HUB_PILOT_VERSION,version:'0.17.2'});
    if(method==='GET'&&files[path]){const [f,type]=files[path];res.writeHead(200,{'Content-Type':type});return res.end(await readFile(new URL('./public/'+f,import.meta.url)))}
    if(method==='GET'&&path==='/api/listings')return send(await market.listings());
    if(method==='GET'&&path==='/api/businesses')return send(await business.directory());
@@ -72,6 +72,7 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
      const b=await body(req),email=emailOf(b.email),password=passOf(b.password);
      limit('auth-email:'+email,12,600000);
      if(path==='/api/register'){
+      if(b.confirm!==undefined&&b.confirm!==password)bad('Las contraseñas no coinciden.');
       const individual=isPilotCode(b.invite);
       if(!individual&&invite&&(typeof b.invite!=='string'||!timingSafeEqual(Buffer.from(hash(b.invite.trim())),Buffer.from(hash(invite)))))bad('Invitación de registro inválida. Usa el código de la beta, no la clave de administrador.',403);
       requireTermsInput(b);
@@ -96,6 +97,7 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
    if(method==='GET'&&path==='/api/me')return send(u);
    if(!path.startsWith('/api/'))bad('Página no encontrada.',404);
    if(!u)bad('Inicia sesión para continuar.',401);
+   if(method==='GET'&&path==='/api/security/sessions'){const sessions=await db.query('SELECT COUNT(*) AS n FROM ry_sessions WHERE user_id=? AND token<>? AND expires>?',u.id,tokenOf(req),Date.now());return send({otherSessions:Number(sessions[0].n)})}
    if(method==='GET'&&path==='/api/push')return send(await push.status(tokenOf(req)));
    const edit=path.match(/^\/api\/listings\/([a-f0-9-]+)\/edit$/);
    if(method==='GET'&&edit)return send(await market.editable(u,edit[1]));
@@ -162,10 +164,11 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
     const b=await body(req,(path==='/api/listings'||edit)?4200000:1100000);
     if(path==='/api/push/enable'){limit('push:'+u.id,10,60000);return send(await push.enable(tokenOf(req),b))}
     if(path==='/api/push/disable')return send(await push.disable(tokenOf(req)));
-    if(path==='/api/security/recovery'||path==='/api/security/password'){
+    if(['/api/security/recovery','/api/security/password','/api/security/sessions'].includes(path)){
      limit('security:'+u.id,8,600000);const password=passOf(b.current);
      const change=path.endsWith('/password'),next=change?passOf(b.password):null;
      const result=await db.transaction(async q=>{const account=(await q('SELECT password FROM ry_users WHERE id=?'+db.lock,u.id))[0];const valid=(await q('SELECT token FROM ry_sessions WHERE token=? AND expires>?',tokenOf(req),Date.now()))[0];if(!valid||!account||!await checkPassword(password,account.password))bad('Contraseña actual incorrecta o sesión vencida.',401);
+      if(path==='/api/security/sessions'){await q('DELETE FROM ry_sessions WHERE user_id=? AND token<>?',u.id,tokenOf(req));return {ok:true,otherSessions:0}}
       if(change){if(next===password)bad('Elige una contraseña diferente.');await q('UPDATE ry_users SET password=? WHERE id=?',await passwordHash(next),u.id);await q('DELETE FROM ry_recovery_codes WHERE user_id=?',u.id);await q('DELETE FROM ry_sessions WHERE user_id=?',u.id);return {ok:true}}
       const code=randomBytes(16).toString('hex');await q('INSERT INTO ry_recovery_codes(user_id,token_hash,created_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET token_hash=excluded.token_hash,created_at=excluded.created_at',u.id,hash(code),Date.now());return {code};
      });if(change)res.setHeader('Set-Cookie',sessionCookie('',0,secure));return send(result);

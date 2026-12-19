@@ -551,3 +551,6 @@ input[type="checkbox"],input[type="radio"]{appearance:auto;-webkit-appearance:au
 #photo-preview .publish-photo-grid img{width:100%;height:110px;object-fit:cover;border-radius:10px}
 #photo-preview .publish-photo-grid button{min-height:44px;width:100%}
 .form-error:not(:empty){padding:10px;overflow-wrap:anywhere}
+
+/* Visibilidad de contraseña: control táctil claro, también en modo oscuro. */
+.auth-visibility{justify-self:start;min-height:44px;margin-top:-6px}
