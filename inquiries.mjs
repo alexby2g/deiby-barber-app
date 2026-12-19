@@ -74,7 +74,8 @@ export function inquiryService(db,admin){
     const rows=await Q('SELECT m.id,m.sender_id,m.body,m.created_at,m.read_at,u.name AS sender FROM ry_inquiry_messages m JOIN ry_users u ON u.id=m.sender_id WHERE m.thread_id=?'+filter+' ORDER BY m.created_at DESC,m.id DESC LIMIT 101',...args);
     hasOlder=rows.length>100;messages=rows.slice(0,100).reverse();
    }
-   return {...header(u,t),...b,can_send:!b.blocked&&!Number(t.hidden),messages,latest:latest?.id||null,hasOlder};
+   const relatedOrders=await Q("SELECT id,status,created_at FROM ry_orders WHERE listing_id=? AND buyer_id=? ORDER BY CASE WHEN status IN ('pending','accepted','picked_up','return_requested') THEN 0 ELSE 1 END,created_at DESC,id DESC LIMIT 20",t.listing_id,t.buyer_id);
+   return {...header(u,t),...b,can_send:!b.blocked&&!Number(t.hidden),messages,latest:latest?.id||null,hasOlder,relatedOrders};
   },
   async read(u,id,message){return db.transaction(async q=>{
    await participant(q,u,id);
@@ -97,7 +98,7 @@ export function inquiryService(db,admin){
    const reportId=randomUUID();await q("INSERT INTO ry_inquiry_reports(id,thread_id,message_id,reporter_id,reported_id,reason,detail,status,created_at) VALUES(?,?,?,?,?,?,?,'open',?)",reportId,id,msg.id,u.id,other,b.reason,detail,Date.now());return {id:reportId};
   })},
   async notices(u){
-   return Q("SELECT m.id,m.thread_id AS inquiry_id,'inquiry' AS kind,'Nueva consulta sobre ' || l.title AS body,m.created_at,m.notice_read_at AS read_at FROM ry_inquiry_messages m JOIN ry_inquiry_threads t ON t.id=m.thread_id JOIN ry_listings l ON l.id=t.listing_id WHERE m.recipient_id=? ORDER BY m.created_at DESC,m.id DESC LIMIT 100",u.id);
+   return Q("SELECT m.id,m.thread_id AS inquiry_id,'inquiry' AS kind,'Nueva consulta sobre ' || l.title AS body,m.created_at,m.notice_read_at AS read_at FROM ry_inquiry_messages m JOIN ry_inquiry_threads t ON t.id=m.thread_id JOIN ry_listings l ON l.id=t.listing_id WHERE m.recipient_id=? ORDER BY CASE WHEN m.notice_read_at IS NULL THEN 0 ELSE 1 END,m.created_at DESC,m.id DESC LIMIT 100",u.id);
   },
   async readNotices(u){await Q('UPDATE ry_inquiry_messages SET notice_read_at=? WHERE recipient_id=? AND notice_read_at IS NULL',Date.now(),u.id);return {ok:true}},
   async reports(u){

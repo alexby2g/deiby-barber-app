@@ -773,3 +773,13 @@ dialog .close{width:44px;height:44px;min-width:44px;flex:none}
  .inquiry-row-right{max-width:68px}
 }
 @media(max-width:350px){.has-inquiries .brand-word{display:none}.has-inquiries .brand-mark{width:38px;height:38px}}
+
+/* Connected activity and cross-links, keeping private conversations separate. */
+#account-button{position:relative}
+#admin-pending:empty{display:none}
+#admin-pending:not(:empty){position:absolute;right:-4px;top:-5px;min-width:19px;height:19px;display:grid;place-items:center;padding:0 4px;border-radius:12px;background:#ce5d2d;color:#fff;font-size:11px;font-weight:750;line-height:1;border:1px solid var(--surface)}
+.inquiry-related{margin:8px 0 12px}
+.inquiry-related-list{display:grid;gap:6px;padding:8px 0 4px}
+.inquiry-related-list .btn{white-space:normal;text-align:center}
+.order-highlight{outline:3px solid var(--primary);outline-offset:3px;scroll-margin-top:90px}
+@media(max-width:480px){.inquiry-related-list .btn{min-height:44px}}

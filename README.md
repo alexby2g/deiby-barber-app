@@ -223,3 +223,12 @@ GRANT UPDATE(status,resolved_at,resolved_by) ON ry_inquiry_reports TO rindeya_ap
 
 - En Mi cuenta, el enlace destacado «Descargar aplicación · Código QR» abre la página pública oficial de descarga. También se puede acceder sin cuenta desde el pie de página.
 - Se conserva la instalación web, la APK firmada existente, el mismo QR y las invitaciones de la beta. Sin migración de datos.
+
+## Beta 0.18.2 — Auditoría de recorridos y actividad conectada
+
+- El visitante puede consultar su solicitud de invitación; mientras el estado pendiente esté visible se actualiza cada 20 segundos. El código de acceso sigue siendo privado, de un solo uso y vinculado al correo. No se envían correos automáticamente.
+- Las consultas muestran hasta 20 pedidos recientes correspondientes a la misma publicación, comprador y vendedor; el pedido enlaza a su consulta previa si existe. Los historiales y permisos de las dos conversaciones se mantienen separados.
+- Notificaciones: primero se muestran los avisos no leídos. El contador incluye los avisos aún pendientes, aunque no quepan en el historial mostrado. Al abrir un aviso se marca solo ese aviso, no el mensaje; el contador de consultas se basa en los mensajes realmente leídos.
+- El centro de control agrupa los conteos de invitaciones, reportes de consultas y publicaciones, reclamos, revisiones, destacados, membresías, propuestas y fichas pendientes. La cuenta administradora muestra los pendientes mediante la actividad privada existente y sondeo mientras está conectada.
+- Pruebas adicionales: gestor real de invitaciones en una base SQLite aislada, recorrido completo de alquiler con QR simulado y devolución, privacidad entre usuarios, actualización en directo, reportes y moderación, prioridad de avisos y ejecución de los renderizadores del cliente con un DOM de ensayo y API real local. Las pruebas de interfaz de ensayo no sustituyen la validación visual en navegadores y teléfonos físicos.
+- Los nuevos SELECT se validaron con EXPLAIN en PostgreSQL como rindeya_app, sin escribir en la base de producción. Sin migraciones, nuevos servicios, cambios en la firma APK, pagos reales o alteración de datos de usuarios.

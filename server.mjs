@@ -1,3 +1,4 @@
+import {activitySummary,readNotice} from './activity.mjs';
 import {inquiryService} from './inquiries.mjs';
 import {createServer} from 'node:http';
 import {randomUUID,randomBytes,createHash,scrypt,timingSafeEqual} from 'node:crypto';
@@ -64,6 +65,7 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
    }catch{c.res.end()}
   }
  }
+ const signalAdmin=async()=>{const [owner]=await db.query('SELECT claimed_by FROM ry_admin_claim WHERE id=1');if(owner?.claimed_by)await signal(owner.claimed_by)};
  const rawSession=req=>(req.headers.cookie||'').match(/(?:^|;\s*)ry_session=([a-f0-9]{64})(?:;|$)/)?.[1];
  const tokenOf=req=>rawSession(req)?hash(rawSession(req)):null;
  async function user(req){const raw=rawSession(req);if(!raw)return null;const rows=await db.query('SELECT u.id,u.name,u.email,u.city FROM ry_sessions s JOIN ry_users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?',hash(raw),Date.now());const u=rows[0];return u?{...u,admin:await admin.isAdmin(u.id),termsAccepted:await acceptedTerms(db.query,u.id),emailVerified:await verification.verified(u)}:null}
@@ -78,8 +80,8 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
   const send=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))};
   try{
    const url=new URL(req.url,'http://local'),path=url.pathname,method=req.method;
-   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.18.1'});
-   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,betaRequestsEnabled:betaRequests.enabled&&!!invite,pushPublicKey:push.publicKey,termsVersion:TERMS_VERSION,hubPilotVersion:HUB_PILOT_VERSION,emailVerificationEnabled:verification.enabled,emailVerificationRequired:verification.required,version:'0.18.1'});
+   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.18.2'});
+   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,betaRequestsEnabled:betaRequests.enabled&&!!invite,pushPublicKey:push.publicKey,termsVersion:TERMS_VERSION,hubPilotVersion:HUB_PILOT_VERSION,emailVerificationEnabled:verification.enabled,emailVerificationRequired:verification.required,version:'0.18.2'});
    if((method==='GET'||method==='HEAD')&&path==='/descargar/RindeYa.apk'){
     const apk=await readFile(new URL('./public/downloads/RindeYa-Beta.apk',import.meta.url));
     res.writeHead(200,{'Content-Type':'application/vnd.android.package-archive','Content-Disposition':'attachment; filename="RindeYa-Beta.apk"','Content-Length':apk.length});
@@ -98,7 +100,7 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
     // Same-origin requests only, plus JSON requirement; cookies never exposed to JavaScript.
     if(req.headers['sec-fetch-site']==='cross-site')bad('Origen no permitido.',403);
     if(req.headers.origin){let host;try{host=new URL(req.headers.origin).host}catch{bad('Origen no permitido.',403)}if(host!==req.headers.host)bad('Origen no permitido.',403)}
-    if(path==='/api/beta/request'){if(!invite)bad('El registro está abierto. Crea tu cuenta directamente.',409);limit('beta-request:'+req.socket.remoteAddress,12,600000);const b=await body(req,5000);return send(await betaRequests.request(b),201)}
+    if(path==='/api/beta/request'){if(!invite)bad('El registro está abierto. Crea tu cuenta directamente.',409);limit('beta-request:'+req.socket.remoteAddress,12,600000);const b=await body(req,5000);const result=await betaRequests.request(b);send(result,201);signalAdmin().catch(()=>{});return}
     if(path==='/api/beta/status'){limit('beta-status:'+req.socket.remoteAddress,120,600000);const b=await body(req,1000);return send(await betaRequests.track(b.code))}
     if(path==='/api/register'||path==='/api/login'){
      limit('auth:'+req.socket.remoteAddress,30,600000);
@@ -131,6 +133,8 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
    if(!path.startsWith('/api/'))bad('Página no encontrada.',404);
    if(!u)bad('Inicia sesión para continuar.',401);
    if(method==='GET'&&path==='/api/activity-stream')return liveStream(req,res,u,tokenOf(req));
+   if(method==='GET'&&path==='/api/activity-summary')return send(await activitySummary(db,u,{betaEnabled:!!invite&&betaRequests.enabled}));
+   const noticeRead=path.match(/^\/api\/notifications\/([a-f0-9-]+)\/read$/);
    if(method==='GET'&&path==='/api/security/email')return send(await verification.status(u));
    if(method==='GET'&&path==='/api/security/sessions'){const sessions=await db.query('SELECT COUNT(*) AS n FROM ry_sessions WHERE user_id=? AND token<>? AND expires>?',u.id,tokenOf(req),Date.now());return send({otherSessions:Number(sessions[0].n)})}
    if(method==='GET'&&path==='/api/push')return send(await push.status(tokenOf(req)));
@@ -195,7 +199,7 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
    if(method==='GET'&&path==='/api/my-reputation'){const r=await market.reputation(u.id);return send({average:r.average,count:r.count})}
    if(method==='GET'&&path==='/api/notifications'){
     const [orderNotices,inquiryNotices]=await Promise.all([market.notifications(u),inquiries.notices(u)]);
-    return send([...orderNotices,...inquiryNotices].sort((a,b)=>Number(b.created_at)-Number(a.created_at)||b.id.localeCompare(a.id)).slice(0,100));
+    return send([...orderNotices,...inquiryNotices].sort((a,b)=>Number(!!a.read_at)-Number(!!b.read_at)||Number(b.created_at)-Number(a.created_at)||b.id.localeCompare(a.id)).slice(0,100));
    }
    const inquiryListing=path.match(/^\/api\/listings\/([a-f0-9-]+)\/inquiry$/);
    const inquiryThread=path.match(/^\/api\/inquiries\/([a-f0-9-]+)(?:\/(messages|read|block|report))?$/);
@@ -229,7 +233,7 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
     if(payment){limit('payment:'+u.id,20,60000);return notify(await payments.action(u,payment[1],b))}
     if(path==='/api/my-pilot'){limit('pilot-join:'+u.id,8,600000);return send(await pilot.join(u,b),201)}
     if(path==='/api/my-pilot/withdraw')return send(await pilot.withdraw(u));
-    if(betaDecision)return send(await betaRequests.decide(u,betaDecision[1],b.action));
+    if(betaDecision){send(await betaRequests.decide(u,betaDecision[1],b.action));signalAdmin().catch(()=>{});return}
     if(path==='/api/admin/pilot/invites')return send(await pilot.create(u,b),201);
     if(pilotRevoke)return send(await pilot.revoke(u,pilotRevoke[1]));
     if(pilotFollowup)return send(await pilot.followup(u,pilotFollowup[1],b));
@@ -268,21 +272,22 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
     const moderate=path.match(/^\/api\/admin\/listings\/([a-f0-9-]+)$/);
     if(moderate)return send(await admin.moderate(u,moderate[1],b.hidden,b.reason));
     const report=path.match(/^\/api\/listings\/([a-f0-9-]+)\/report$/);
-    if(report)return send(await admin.report(u,report[1],b.reason,b.detail),201);
+    if(report){send(await admin.report(u,report[1],b.reason,b.detail),201);signalAdmin().catch(()=>{});return}
     const resolve=path.match(/^\/api\/admin\/reports\/([a-f0-9-]+)$/);
-    if(resolve)return send(await admin.resolve(u,resolve[1],b.status));
+    if(resolve){send(await admin.resolve(u,resolve[1],b.status));signalAdmin().catch(()=>{});return}
     const review=path.match(/^\/api\/orders\/([a-f0-9-]+)\/review$/);
     if(review)return send(await market.rate(u,review[1],b.stars,''),201);
-    if(path==='/api/notifications/read'){await Promise.all([market.readNotifications(u),inquiries.readNotices(u)]);return send({ok:true})}
+    if(path==='/api/notifications/read'){await Promise.all([market.readNotifications(u),inquiries.readNotices(u)]);send({ok:true});signal(u.id).catch(()=>{});return}
+    if(noticeRead){send(await readNotice(db,u,noticeRead[1]));signal(u.id).catch(()=>{});return}
     if(inquiryListing){await requireTerms(db.query,u.id);limit('inquiry-start:'+u.id,15,60000);return notify(await inquiries.start(u,inquiryListing[1],b.text),201)}
     if(inquiryThread){
      const [,id,action]=inquiryThread;
      if(action==='messages'){await requireTerms(db.query,u.id);limit('inquiry-send:'+u.id,45,60000);return notify(await inquiries.send(u,id,b.text),201)}
      if(action==='read')return send(await inquiries.read(u,id,b.message));
      if(action==='block'){limit('inquiry-block:'+u.id,15,60000);const {recipient,...result}=await inquiries.block(u,id,b.active);send(result);signal(recipient).catch(()=>{});signal(u.id).catch(()=>{});return}
-     if(action==='report'){limit('inquiry-report:'+u.id,8,600000);return send(await inquiries.report(u,id,b),201)}
+     if(action==='report'){limit('inquiry-report:'+u.id,8,600000);send(await inquiries.report(u,id,b),201);signalAdmin().catch(()=>{});return}
     }
-    if(inquiryReport)return send(await inquiries.resolve(u,inquiryReport[1],b.status));
+    if(inquiryReport){send(await inquiries.resolve(u,inquiryReport[1],b.status));signalAdmin().catch(()=>{});return}
     if(messages){limit('chat-message:'+u.id,45,60000);return notify(await market.sendMessage(u,messages[1],b.text),201)}
     const route=path.match(/^\/api\/(listings|orders)\/([a-f0-9-]+)\/(request|toggle|action)$/);
     if(route){const [,type,id,cmd]=route;
