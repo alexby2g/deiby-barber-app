@@ -20,5 +20,5 @@ test('identidad visual: recursos locales, tipos MIME, iconos y tema', async t=>{
  const html=await(await get('/','text/html')).text();assert.match(html,/logo\.svg/);assert.match(html,/theme-toggle/);assert.match(html,/viewport-fit=cover/);assert.match(html,/aria-labelledby="ry-dialog-title"/);assert.match(html,/id="confirm-dialog"[^>]*role="alertdialog"[^>]*aria-labelledby="confirm-title"[^>]*aria-describedby="confirm-message"/);assert.match(html,/id="confirm-back"[^>]*autofocus/);assert.match(html,/id="confirm-commit"/);
  const javascript=await(await get('/app.js','text/javascript')).text();assert.match(javascript,/function requestConfirmation/);assert.match(javascript,/src="\/hero-mascot\.webp"/);assert.doesNotMatch(javascript,/src="\/hero-community\.webp"/);assert.doesNotMatch(javascript,/\b(?:window\.)?(?:confirm|alert)\s*\(/);
  const manifest=await(await get('/manifest.webmanifest','application/manifest+json')).json();assert.equal(manifest.name,'RindeYa');assert.ok(manifest.icons.length>=2);
- const health=await(await get('/healthz','application/json')).json();assert.equal(health.version,'0.17.7');
+ const health=await(await get('/healthz','application/json')).json();assert.equal(health.version,'0.18.0');
 });

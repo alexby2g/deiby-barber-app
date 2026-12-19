@@ -732,3 +732,44 @@ dialog .close{width:44px;height:44px;min-width:44px;flex:none}
  .home-compact .hero-mascot{min-height:0;height:clamp(150px,43vw,194px);max-height:none;order:initial}
  .home-compact .hero-mascot img{padding:4px 9px 0}
 }
+
+/* Consultas privadas: compact, native to the RindeYa visual language. */
+#inquiry-badge:not(:empty){position:absolute;right:-4px;top:-5px;min-width:19px;height:19px;display:grid;place-items:center;padding:0 4px;border-radius:12px;background:#ce5d2d;color:#fff;font-size:11px;font-weight:750;line-height:1;border:1px solid var(--surface)}
+.inquiry-listing-contact{display:grid;gap:6px;margin:16px 0 13px}
+.inquiry-listing-contact small{color:var(--muted);font-size:.83rem;text-align:center}
+.inquiry-heading{display:flex;align-items:center;gap:11px;min-width:0;margin:10px 0 14px}
+.inquiry-heading>div{min-width:0;overflow-wrap:anywhere}
+.inquiry-heading p{margin:3px 0 0}
+.inquiry-avatar{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;border:1px solid var(--line);background:var(--surface-alt);color:var(--green);border-radius:14px}
+.inquiry-avatar .ui-icon{width:23px;height:23px}
+.inquiry-quick,.inquiry-toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.inquiry-quick .btn,.inquiry-toolbar .btn{white-space:normal;min-height:40px}
+.inquiry-quick .btn{font-weight:600;border-radius:13px}
+.inquiry-form{gap:10px;margin-top:12px}
+.inquiry-form[hidden],#inquiry-quick[hidden],#inquiry-closed[hidden]{display:none!important}
+.inquiry-safety{font-size:.8rem;margin:12px 0 4px;line-height:1.5}
+.inquiry-messages{max-height:min(43dvh,420px);min-height:136px;margin:12px 0}
+.inquiry-message-report.btn{display:block;padding:3px 0!important;font-size:.75rem;color:var(--muted);min-height:30px!important;border:0;background:transparent;margin-top:4px;text-decoration:underline}
+.inquiry-older{text-align:center;margin-bottom:8px}
+.inquiry-row{display:flex;align-items:center;gap:12px;width:100%;padding:14px 11px;color:var(--ink);border:1px solid var(--line);background:var(--surface);border-radius:14px;margin:8px 0;text-align:left;font:inherit;cursor:pointer}
+.inquiry-row:hover,.inquiry-row:focus-visible{border-color:var(--green)}
+.inquiry-unread{background:var(--surface-alt)}
+.inquiry-row-main{display:flex;flex-direction:column;min-width:0;flex:1;gap:3px}
+.inquiry-row-main>strong,.inquiry-title,.inquiry-preview{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.inquiry-title{font-size:.85rem;color:var(--muted)}
+.inquiry-preview{font-size:.85rem;color:var(--muted)}
+.inquiry-row-right{display:flex;flex-direction:column;align-items:flex-end;gap:6px;min-width:0;max-width:92px;color:var(--muted);font-size:.77rem;text-align:right}
+.inquiry-unread-count{display:grid;place-items:center;background:var(--green);color:white;border-radius:99px;min-width:24px;height:24px;font-size:.8rem;font-weight:750;padding:0 5px}
+.inquiry-evidence{padding:12px;background:var(--surface-alt);border-radius:10px;border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0}
+.inquiry-report-card{margin:12px 0}.inquiry-admin-entry{margin-bottom:12px}
+@media(max-width:480px){
+ .has-inquiries #account-button{width:44px;max-width:44px;padding:0}
+ .has-inquiries #account-button .ui-icon{display:inline-block;width:19px;height:19px}
+ .has-inquiries #account-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+ .inquiry-quick .btn,.inquiry-toolbar .btn{min-height:44px}
+ .inquiry-messages{max-height:33dvh}
+ .inquiry-row{gap:9px;padding:11px 8px}
+ .inquiry-row .inquiry-avatar{flex-basis:38px;width:38px;height:38px}
+ .inquiry-row-right{max-width:68px}
+}
+@media(max-width:350px){.has-inquiries .brand-word{display:none}.has-inquiries .brand-mark{width:38px;height:38px}}

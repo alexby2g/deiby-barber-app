@@ -201,3 +201,20 @@ La descarga pública oficial se ofrece en `/descargar`; `/descargar/RindeYa.apk`
 la APK firmada, `/descargar/qr.png` el QR, y `/.well-known/assetlinks.json`
 la asociación del dominio oficial con el certificado de firma. El código de la aplicación
 Android está en `mobile-android/`. Las cuentas e invitaciones siguen gestionadas por RindeYa.
+
+## Beta 0.18.0 — Consultas privadas antes de comprar o alquilar
+
+- Contacto directo entre visitante identificado y vendedor desde la publicación, con frases editables, bandeja de consultas y notificaciones. No crea pedidos, reservas ni cambios de stock; el usuario puede solicitar una compra o alquiler aparte.
+- Los mensajes solo se muestran a los participantes. Cada participante puede bloquear las consultas de otro usuario y reportar un mensaje recibido. Administración ve el mensaje reportado, no el historial de conversación; las resoluciones quedan auditadas.
+- Migración aditiva `migrations/018.sql` exclusivamente en `rindeya`. En PostgreSQL ejecutar como propietario y ajustar los permisos de las cuatro tablas nuevas antes de desplegar (SQLite usa la migración sin estos permisos):
+
+```sql
+REVOKE ALL PRIVILEGES ON ry_inquiry_threads, ry_inquiry_messages, ry_inquiry_blocks, ry_inquiry_reports FROM rindeya_app;
+GRANT SELECT, INSERT ON ry_inquiry_threads, ry_inquiry_messages, ry_inquiry_blocks, ry_inquiry_reports TO rindeya_app;
+GRANT UPDATE(updated_at) ON ry_inquiry_threads TO rindeya_app;
+GRANT UPDATE(read_at,notice_read_at) ON ry_inquiry_messages TO rindeya_app;
+GRANT UPDATE(active,updated_at) ON ry_inquiry_blocks TO rindeya_app;
+GRANT UPDATE(status,resolved_at,resolved_by) ON ry_inquiry_reports TO rindeya_app;
+```
+
+- Mantener el APK y QR existentes; la aplicación Android carga la propia web de RindeYa. Las consultas no modifican la mensajería de pedidos en curso.

@@ -1,3 +1,4 @@
+import {inquiryService} from './inquiries.mjs';
 import {createServer} from 'node:http';
 import {randomUUID,randomBytes,createHash,scrypt,timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
@@ -38,6 +39,7 @@ async function body(req,max=1100000){
 const files={'/descargar':['downloads/index.html','text/html; charset=utf-8'],'/descargar/':['downloads/index.html','text/html; charset=utf-8'],'/descargar.css':['downloads/download.css','text/css; charset=utf-8'],'/descargar/qr.png':['downloads/qr.png','image/png'],'/.well-known/assetlinks.json':['downloads/assetlinks.json','application/json; charset=utf-8'],'/mascot-welcome.webp':['mascot-welcome.webp','image/webp'],'/mascot-guide.webp':['mascot-guide.webp','image/webp'],'/mascot-success.webp':['mascot-success.webp','image/webp'],'/mascot-safety.webp':['mascot-safety.webp','image/webp'],'/mascot-solidary.webp':['mascot-solidary.webp','image/webp'],'/document.css':['document.css','text/css; charset=utf-8'],'/document.js':['document.js','text/javascript; charset=utf-8'],'/terms.html':['terms.html','text/html; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/manifest.webmanifest':['manifest.webmanifest','application/manifest+json'],'/sw.js':['sw.js','text/javascript; charset=utf-8'],'/icon-192.png':['icon-192.png','image/png'],'/icon-512.png':['icon-512.png','image/png'],'/offline.html':['offline.html','text/html; charset=utf-8'],'/logo.svg':['logo.svg','image/svg+xml'],'/ui-icons.svg':['ui-icons.svg','image/svg+xml'],'/hero-mascot.webp':['hero-mascot.webp','image/webp'],'/hero-community.webp':['hero-community.webp','image/webp'],'/dm-sans-regular.woff':['dm-sans-regular.woff','font/woff'],'/dm-sans-bold.woff':['dm-sans-bold.woff','font/woff'],'/dm-sans-OFL.txt':['dm-sans-OFL.txt','text/plain; charset=utf-8']};
 export async function makeServer({db,secure=process.env.NODE_ENV==='production',invite=process.env.BETA_INVITE||'',pushOptions,emailOptions}={}) {
  db??=await openDb();const market=marketplace(db),admin=administration(db),push=pushService(db,pushOptions),business=commerce(db,market),trust=trustService(db,admin),growth=growthService(db,market,business,admin),commercial=commercialService(db,admin),payments=paymentService(db),hub=hubService(db,admin),warehouse=warehouseService(db,admin),finance=financeService(db,admin),operations=operationsService(db,admin),launch=launchService(db,admin),pilot=pilotService(db,admin);
+ const inquiries=inquiryService(db,admin);
  const verification=await emailVerification(db,emailOptions),betaRequests=await betaRequestService(db,admin);
  const rates=new Map();
  function limit(key,max,ms){const now=Date.now();if(rates.size>5000)for(const [k,v] of rates)if(v.until<=now)rates.delete(k);if(rates.size>10000)rates.clear();let x=rates.get(key);if(!x||x.until<=now)x={count:0,until:now+ms};rates.set(key,x);if(++x.count>max)bad('Demasiados intentos, espera unos minutos.',429)}
@@ -76,8 +78,8 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
   const send=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))};
   try{
    const url=new URL(req.url,'http://local'),path=url.pathname,method=req.method;
-   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.17.7'});
-   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,betaRequestsEnabled:betaRequests.enabled&&!!invite,pushPublicKey:push.publicKey,termsVersion:TERMS_VERSION,hubPilotVersion:HUB_PILOT_VERSION,emailVerificationEnabled:verification.enabled,emailVerificationRequired:verification.required,version:'0.17.7'});
+   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.18.0'});
+   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,betaRequestsEnabled:betaRequests.enabled&&!!invite,pushPublicKey:push.publicKey,termsVersion:TERMS_VERSION,hubPilotVersion:HUB_PILOT_VERSION,emailVerificationEnabled:verification.enabled,emailVerificationRequired:verification.required,version:'0.18.0'});
    if((method==='GET'||method==='HEAD')&&path==='/descargar/RindeYa.apk'){
     const apk=await readFile(new URL('./public/downloads/RindeYa-Beta.apk',import.meta.url));
     res.writeHead(200,{'Content-Type':'application/vnd.android.package-archive','Content-Disposition':'attachment; filename="RindeYa-Beta.apk"','Content-Length':apk.length});
@@ -191,7 +193,17 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
    const hubReview=path.match(/^\/api\/admin\/hub\/([a-f0-9-]+)$/);
    if(method==='GET'&&path==='/api/admin')return send({...await admin.overview(u),...await trust.adminQueue(u),...await growth.queue(u),...await commercial.queue(u),...await hub.queue(u)});
    if(method==='GET'&&path==='/api/my-reputation'){const r=await market.reputation(u.id);return send({average:r.average,count:r.count})}
-   if(method==='GET'&&path==='/api/notifications')return send(await market.notifications(u));
+   if(method==='GET'&&path==='/api/notifications'){
+    const [orderNotices,inquiryNotices]=await Promise.all([market.notifications(u),inquiries.notices(u)]);
+    return send([...orderNotices,...inquiryNotices].sort((a,b)=>Number(b.created_at)-Number(a.created_at)||b.id.localeCompare(a.id)).slice(0,100));
+   }
+   const inquiryListing=path.match(/^\/api\/listings\/([a-f0-9-]+)\/inquiry$/);
+   const inquiryThread=path.match(/^\/api\/inquiries\/([a-f0-9-]+)(?:\/(messages|read|block|report))?$/);
+   const inquiryReport=path.match(/^\/api\/admin\/inquiry-reports\/([a-f0-9-]+)$/);
+   if(method==='GET'&&path==='/api/inquiries')return send(await inquiries.inbox(u));
+   if(method==='GET'&&path==='/api/admin/inquiry-reports')return send(await inquiries.reports(u));
+   if(method==='GET'&&inquiryListing)return send(await inquiries.forListing(u,inquiryListing[1]));
+   if(method==='GET'&&inquiryThread&&!inquiryThread[2])return send(await inquiries.conversation(u,inquiryThread[1],url.searchParams.has('known')?url.searchParams.get('known').slice(0,80):undefined,url.searchParams.get('before')?.slice(0,80)));
    const messages=path.match(/^\/api\/orders\/([a-f0-9-]+)\/messages$/);
    if(method==='GET'&&messages)return send(await market.messages(u,messages[1]));
    const conversation=path.match(/^\/api\/orders\/([a-f0-9-]+)\/conversation$/);
@@ -261,7 +273,16 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
     if(resolve)return send(await admin.resolve(u,resolve[1],b.status));
     const review=path.match(/^\/api\/orders\/([a-f0-9-]+)\/review$/);
     if(review)return send(await market.rate(u,review[1],b.stars,''),201);
-    if(path==='/api/notifications/read')return send(await market.readNotifications(u));
+    if(path==='/api/notifications/read'){await Promise.all([market.readNotifications(u),inquiries.readNotices(u)]);return send({ok:true})}
+    if(inquiryListing){await requireTerms(db.query,u.id);limit('inquiry-start:'+u.id,15,60000);return notify(await inquiries.start(u,inquiryListing[1],b.text),201)}
+    if(inquiryThread){
+     const [,id,action]=inquiryThread;
+     if(action==='messages'){await requireTerms(db.query,u.id);limit('inquiry-send:'+u.id,45,60000);return notify(await inquiries.send(u,id,b.text),201)}
+     if(action==='read')return send(await inquiries.read(u,id,b.message));
+     if(action==='block'){limit('inquiry-block:'+u.id,15,60000);const {recipient,...result}=await inquiries.block(u,id,b.active);send(result);signal(recipient).catch(()=>{});signal(u.id).catch(()=>{});return}
+     if(action==='report'){limit('inquiry-report:'+u.id,8,600000);return send(await inquiries.report(u,id,b),201)}
+    }
+    if(inquiryReport)return send(await inquiries.resolve(u,inquiryReport[1],b.status));
     if(messages){limit('chat-message:'+u.id,45,60000);return notify(await market.sendMessage(u,messages[1],b.text),201)}
     const route=path.match(/^\/api\/(listings|orders)\/([a-f0-9-]+)\/(request|toggle|action)$/);
     if(route){const [,type,id,cmd]=route;
