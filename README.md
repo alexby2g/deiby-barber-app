@@ -195,3 +195,9 @@ Sin estas variables, el servicio arranca sin consultar la nueva tabla Postgres, 
 - La foto de bienvenida se reemplaza por una ilustración original de la mascota aprobada de RindeYa: personaje con la ropa y los colores de marca, gesto de bienvenida, caja, pan y herramientas.
 - Ilustración transparente optimizada en WebP, con fondo adaptable al modo claro y oscuro. En pantallas amplias se mantiene al lado del mensaje; en teléfonos estrechos se muestra completa debajo del texto para no recortar la cara ni los objetos. Se conservan el mensaje y las acciones de inicio.
 - Cambio exclusivamente visual, sin modificación a usuarios, publicaciones, pedidos ni base de datos.
+
+### Distribución Android (beta 1.0.0)
+La descarga pública oficial se ofrece en `/descargar`; `/descargar/RindeYa.apk` entrega
+la APK firmada, `/descargar/qr.png` el QR, y `/.well-known/assetlinks.json`
+la asociación del dominio oficial con el certificado de firma. El código de la aplicación
+Android está en `mobile-android/`. Las cuentas e invitaciones siguen gestionadas por RindeYa.

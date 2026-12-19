@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "bo.rindeya.app",
+      "sha256_cert_fingerprints": [
+        "2B:91:40:07:B0:58:01:43:FA:79:1C:D7:C1:25:93:2C:94:7B:F1:40:97:0F:C6:AE:F4:6C:6C:CF:1E:4A:04:79"
+      ]
+    }
+  }
+]
