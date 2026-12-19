@@ -24,11 +24,11 @@ const mascot=(pose)=>'<img class="mascot-art" src="/mascot-'+pose+'.webp" alt=""
 let toastId;function toast(msg,pose){const t=$('#toast');t.classList.toggle('mascot-toast',!!pose);if(pose)t.innerHTML=mascot(pose)+'<span>'+h(msg)+'</span>';else t.textContent=msg;t.hidden=false;clearTimeout(toastId);toastId=setTimeout(()=>t.hidden=true,4500)}
 function busy(form,on){for(const b of form.querySelectorAll('button[type=submit],button:not([type])'))b.disabled=on}
 const button=(label,action,cls='btn',extra='')=>'<button class="'+cls+'" data-action="'+action+'" '+extra+'>'+h(label)+'</button>';
-function openDialog(title,body){content.innerHTML='<div class="flex between"><h2>'+h(title)+'</h2><button class="close" data-action="close" aria-label="Cerrar">'+icon('close')+'</button></div>'+body;if(!dialog.open)dialog.showModal();dialog.scrollTop=0}
-function closeDialog(){state.chatId=null;if(dialog.open)dialog.close();content.innerHTML=''}
-dialog.addEventListener('close',()=>{state.chatId=null});
+function openDialog(title,body){content.innerHTML='<div class="flex between"><h2 id="ry-dialog-title">'+h(title)+'</h2><button class="close" data-action="close" aria-label="Cerrar">'+icon('close')+'</button></div>'+body;if(!dialog.open)dialog.showModal();document.documentElement.classList.add('dialog-open');dialog.scrollTop=0}
+function closeDialog(){state.chatId=null;if(dialog.open)dialog.close();document.documentElement.classList.remove('dialog-open');content.innerHTML=''}
+dialog.addEventListener('close',()=>{state.chatId=null;if(!dialog.open)document.documentElement.classList.remove('dialog-open')});
 dialog.addEventListener('cancel',()=>{state.pendingRequest=null;state.returnTo=null;afterEmail=null});
-function updateHeader(){$('#notification-button').hidden=!state.user;$('#account-label').textContent=state.user?state.user.name.split(' ')[0]:'Ingresar';$('#city-label').textContent=state.user?state.user.city:'Bolivia';for(const b of document.querySelectorAll('.bottom-nav [data-page]')){const active=b.dataset.page===state.page;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')};updateBadge()}
+function updateHeader(){$('#notification-button').hidden=!state.user;$('#account-label').textContent=state.user?state.user.name.split(' ')[0]:'Ingresar';$('#account-button').setAttribute('aria-label',state.user?'Mi cuenta: '+state.user.name:'Ingresar');$('#city-label').textContent=state.user?state.user.city:'Bolivia';for(const b of document.querySelectorAll('.bottom-nav [data-page]')){const active=b.dataset.page===state.page;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')};updateBadge()}
 function updateBadge(){const n=state.user?state.orders.filter(o=>(o.owner_id===state.user.id&&['pending','return_requested'].includes(o.status))||Number(o.unread_messages)>0).length:0;$('#order-badge').textContent=n||'';const unread=state.user?state.notifications.filter(n=>!n.read_at).length:0;$('#notification-badge').textContent=unread||'';$('#notification-button').setAttribute('aria-label','Notificaciones'+(unread?' ('+unread+' nuevas)':''))}
 function requireUser(page){if(state.user)return true;state.returnTo=page;auth(false);return false}
 const termsLink='<a href="/terms.html" target="_blank" rel="noopener">Términos y condiciones</a>';
@@ -666,7 +666,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
  else if(a==='clear-near'){state.near=null;state.radius=0;explore()}
  else if(a==='publish-geo'){b.disabled=true;const status=$('#geo-status');if(status)status.textContent='Solicitando ubicación… Puedes continuar sin GPS.';try{const loc=await getCoords();if(!b.isConnected)return;state.publishLocation={lat:Math.round(loc.lat*100)/100,lon:Math.round(loc.lon*100)/100};if($('#geo-status'))$('#geo-status').textContent='Zona aproximada seleccionada.';b.textContent='Actualizar ubicación';if(!$('#clear-publish-geo')){const clear=document.createElement('button');clear.type='button';clear.id='clear-publish-geo';clear.className='btn quiet sm';clear.dataset.action='clear-publish-geo';clear.textContent='Quitar ubicación';b.after(clear)}}catch(e){if(status?.isConnected)status.textContent='No se obtuvo el GPS. Puedes publicar sin ubicación aproximada.'}finally{b.disabled=false}}
  else if(a==='clear-publish-geo'){state.publishLocation=null;$('#geo-status').textContent='Sin ubicación GPS.';b.remove()}
- else if(a==='install'){if(installEvent){await installEvent.prompt();installEvent=null}else openDialog('Instalar RindeYa','<p class="lead">En Android, abre Chrome y el menú ⋮, luego Instalar aplicación o Añadir a pantalla principal. En iPhone, abre Safari, Compartir y Agregar a inicio. Si no aparece, usa RindeYa en el navegador.</p>')}
+ else if(a==='install'){if(window.matchMedia('(display-mode: standalone)').matches||navigator.standalone){openDialog('RindeYa instalada','<p class="notice">Ya estás usando RindeYa desde tu pantalla de inicio.</p>')}else if(installEvent){await installEvent.prompt();installEvent=null}else openDialog('Instalar RindeYa','<p class="lead">Agrega RindeYa a tu pantalla de inicio sin descargar otra aplicación.</p><div class="panel"><h3>Android</h3><ol><li>Abre RindeYa en Chrome o tu navegador compatible.</li><li>Abre el menú del navegador y elige Instalar o Añadir a pantalla principal.</li><li>Confirma y abre el icono de RindeYa.</li></ol></div><div class="panel"><h3>iPhone y iPad</h3><ol><li>Abre RindeYa en Safari.</li><li>Pulsa Compartir y elige Agregar a inicio.</li><li>Confirma para tener RindeYa en tu pantalla de inicio.</li></ol></div><p class="meta">Si no aparece la opción, puedes seguir usando RindeYa directamente en el navegador.</p>')}
  else if(a==='account-back')account();
  else if(a==='business-directory')await businessDirectory();
  else if(a==='business-settings')await businessSettings();
@@ -775,6 +775,17 @@ setInterval(pollActivity,15000);document.addEventListener('visibilitychange',()=
 
 
 // Installation can be initiated only when the browser offers it. Fallback instructions in Account.
+// visualViewport is supported by modern Android and iOS browsers; keep forms usable with the keyboard open.
+function adaptKeyboard(){
+ const v=window.visualViewport,root=document.documentElement;
+ if(!v)return;
+ const active=document.activeElement,typing=!!active&&(active.matches('textarea,input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=file]):not([type=hidden])')||active.isContentEditable);
+ const open=typing&&Math.abs(v.scale-1)<.06&&window.innerHeight-v.height>130;
+ root.classList.toggle('keyboard-open',open);
+ if(open){root.style.setProperty('--ry-visible-height',Math.round(v.height)+'px');root.style.setProperty('--ry-viewport-top',Math.max(0,Math.round(v.offsetTop))+'px')}
+ else{root.style.removeProperty('--ry-visible-height');root.style.removeProperty('--ry-viewport-top')}
+}
+if(window.visualViewport){window.visualViewport.addEventListener('resize',adaptKeyboard);window.visualViewport.addEventListener('scroll',adaptKeyboard);document.addEventListener('focusin',adaptKeyboard);document.addEventListener('focusout',()=>requestAnimationFrame(adaptKeyboard));window.addEventListener('resize',adaptKeyboard)}
 let installEvent=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e});
 window.addEventListener('appinstalled',()=>{installEvent=null;toast('RindeYa instalada')});

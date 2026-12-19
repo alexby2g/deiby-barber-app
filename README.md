@@ -168,3 +168,10 @@ La confirmación de acceso al buzón no es una verificación de identidad. No se
 6. Si el proveedor no responde, volver a dejar `EMAIL_VERIFICATION_REQUIRED=false` manteniendo los datos de confirmación. No borrar ni rotar el secreto durante desafíos activos salvo necesidad de seguridad.
 
 Sin estas variables, el servicio arranca sin consultar la nueva tabla Postgres, explica que el envío todavía no está habilitado y mantiene el flujo de la beta. El esquema local de SQLite incluye la migración para las pruebas.
+
+## Beta 0.17.4 — Adaptación a móviles, tabletas y escritorio
+
+- Diseño adaptable desde 320 px: navegación, categorías, tarjetas, formularios y ventanas de cuenta/publicación se reorganizan según ancho y orientación. Controles táctiles más grandes, campos de texto de 16 px en móvil y márgenes para áreas seguras del dispositivo.
+- Ventanas desplazables con bloqueo de fondo y ajuste al área visible cuando el teclado virtual reduce la altura; indicaciones de instalación web para Android y iPhone/iPad. Documentos y vista sin conexión también adaptados.
+- Se conservan la marca, los flujos, los requisitos de cuenta y los permisos existentes. No se requiere migración ni cambio en los datos.
+- Validación local: 68 pruebas automatizadas y 80 vistas comprobadas en Chromium con ocho tamaños (320, 360, 390, 430, 667 horizontal, 768, 1024 y 1440 px). Pendiente comprobar Safari/iOS y dispositivos físicos.
