@@ -153,3 +153,18 @@ Para entorno de servidor, configura un DATABASE_URL **dedicado a RindeYa**, nunc
 - La publicación exige una sesión y términos vigentes en el servidor; en la revisión se muestra el responsable de la oferta. Se conserva el flujo de publicación tras ingresar con una invitación individual.
 - En Mi cuenta → Seguridad y configuración → Seguridad y recuperación → Cerrar otras sesiones se puede consultar cuántas sesiones adicionales hay y revocarlas con la contraseña actual, sin cerrar esta sesión. No se exponen tokens ni datos de otros usuarios.
 - No se modifican los requisitos de la beta ni la base de datos. La verificación por correo/SMS queda pendiente de integrar un proveedor real; la revisión manual del perfil no equivale a verificar identidad.
+
+## Beta 0.17.3 — Confirmación de correo preparada (deshabilitada por defecto)
+
+La confirmación de acceso al buzón no es una verificación de identidad. No se crean cuentas verificadas por defecto, no se exponen los correos públicamente ni los códigos en las respuestas. Solo una sesión autenticada puede solicitar un código para su propio correo. Los códigos numéricos de ocho dígitos caducan en diez minutos, tienen cinco intentos, se guardan como HMAC y quedan consumidos al confirmar. Reenvíos: mínimo un minuto, máximo cinco por ventana de 24 horas.
+
+### Activación gradual (operador)
+
+1. Probar la migración aditiva `migrations/016.sql` en una rama de prueba de la base **RindeYa**, luego aplicarla con el dueño de la base y conceder al rol de la aplicación solo SELECT, INSERT y UPDATE sobre `ry_email_verification`. No modificar la base Barbería ni otras bases.
+2. Configurar un dominio remitente confirmado en Resend. Crear una clave con alcance de envío y guardar los secretos exclusivamente en Render (no en GitHub ni en el cliente).
+3. En el servicio rindeya-beta configurar `RESEND_API_KEY`, `EMAIL_FROM` (remitente permitido por Resend), `EMAIL_VERIFICATION_SECRET` (secreto aleatorio de al menos 32 caracteres) y `EMAIL_VERIFICATION_ENABLED=true`. Dejar `EMAIL_VERIFICATION_REQUIRED=false`.
+4. Con dos cuentas de prueba distintas, comprobar recepción real, reenvío, caducidad, confirmación y consultas de perfil. El proveedor de envío nunca se consulta en pruebas automatizadas.
+5. Solo cuando se haya comprobado la entrega real, activar `EMAIL_VERIFICATION_REQUIRED=true`. Exige correo confirmado para crear, editar y reactivar publicaciones. Las publicaciones existentes siguen visibles y pueden desactivarse; navegar, iniciar sesión y gestionar pedidos no requiere verificación. La beta sigue por invitación.
+6. Si el proveedor no responde, volver a dejar `EMAIL_VERIFICATION_REQUIRED=false` manteniendo los datos de confirmación. No borrar ni rotar el secreto durante desafíos activos salvo necesidad de seguridad.
+
+Sin estas variables, el servicio arranca sin consultar la nueva tabla Postgres, explica que el envío todavía no está habilitado y mantiene el flujo de la beta. El esquema local de SQLite incluye la migración para las pruebas.

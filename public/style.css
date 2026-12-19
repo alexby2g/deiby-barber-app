@@ -554,3 +554,8 @@ input[type="checkbox"],input[type="radio"]{appearance:auto;-webkit-appearance:au
 
 /* Visibilidad de contraseña: control táctil claro, también en modo oscuro. */
 .auth-visibility{justify-self:start;min-height:44px;margin-top:-6px}
+
+/* Email confirmation: legible numeric field and accessible submit target. */
+.verification-code{font-size:1.35rem;letter-spacing:.16em;font-variant-numeric:tabular-nums;text-align:center;min-height:52px!important}
+.email-send-form{margin-top:12px}
+.email-send-form .form-error:empty{display:none}

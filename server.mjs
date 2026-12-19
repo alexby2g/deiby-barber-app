@@ -4,6 +4,7 @@ import {promisify} from 'node:util';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {openDb} from './db.mjs';
+import {emailVerification} from './email-verification.mjs';
 import {marketplace,Problem} from './market.mjs';
 import {administration} from './admin.mjs';
 import {pushService} from './push.mjs';
@@ -34,13 +35,14 @@ async function body(req,max=1100000){
  try{const b=JSON.parse(Buffer.concat(parts));if(!b||typeof b!=='object'||Array.isArray(b))bad('Datos inválidos.');return b}catch{bad('Datos inválidos.')}
 }
 const files={'/mascot-welcome.webp':['mascot-welcome.webp','image/webp'],'/mascot-guide.webp':['mascot-guide.webp','image/webp'],'/mascot-success.webp':['mascot-success.webp','image/webp'],'/mascot-safety.webp':['mascot-safety.webp','image/webp'],'/mascot-solidary.webp':['mascot-solidary.webp','image/webp'],'/document.css':['document.css','text/css; charset=utf-8'],'/document.js':['document.js','text/javascript; charset=utf-8'],'/terms.html':['terms.html','text/html; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/app.js':['app.js','text/javascript; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/manifest.webmanifest':['manifest.webmanifest','application/manifest+json'],'/sw.js':['sw.js','text/javascript; charset=utf-8'],'/icon-192.png':['icon-192.png','image/png'],'/icon-512.png':['icon-512.png','image/png'],'/offline.html':['offline.html','text/html; charset=utf-8'],'/logo.svg':['logo.svg','image/svg+xml'],'/ui-icons.svg':['ui-icons.svg','image/svg+xml'],'/hero-community.webp':['hero-community.webp','image/webp'],'/dm-sans-regular.woff':['dm-sans-regular.woff','font/woff'],'/dm-sans-bold.woff':['dm-sans-bold.woff','font/woff'],'/dm-sans-OFL.txt':['dm-sans-OFL.txt','text/plain; charset=utf-8']};
-export async function makeServer({db,secure=process.env.NODE_ENV==='production',invite=process.env.BETA_INVITE||'',pushOptions}={}) {
+export async function makeServer({db,secure=process.env.NODE_ENV==='production',invite=process.env.BETA_INVITE||'',pushOptions,emailOptions}={}) {
  db??=await openDb();const market=marketplace(db),admin=administration(db),push=pushService(db,pushOptions),business=commerce(db,market),trust=trustService(db,admin),growth=growthService(db,market,business,admin),commercial=commercialService(db,admin),payments=paymentService(db),hub=hubService(db,admin),warehouse=warehouseService(db,admin),finance=financeService(db,admin),operations=operationsService(db,admin),launch=launchService(db,admin),pilot=pilotService(db,admin);
+ const verification=await emailVerification(db,emailOptions);
  const rates=new Map();
  function limit(key,max,ms){const now=Date.now();if(rates.size>5000)for(const [k,v] of rates)if(v.until<=now)rates.delete(k);if(rates.size>10000)rates.clear();let x=rates.get(key);if(!x||x.until<=now)x={count:0,until:now+ms};rates.set(key,x);if(++x.count>max)bad('Demasiados intentos, espera unos minutos.',429)}
  const rawSession=req=>(req.headers.cookie||'').match(/(?:^|;\s*)ry_session=([a-f0-9]{64})(?:;|$)/)?.[1];
  const tokenOf=req=>rawSession(req)?hash(rawSession(req)):null;
- async function user(req){const raw=rawSession(req);if(!raw)return null;const rows=await db.query('SELECT u.id,u.name,u.email,u.city FROM ry_sessions s JOIN ry_users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?',hash(raw),Date.now());const u=rows[0];return u?{...u,admin:await admin.isAdmin(u.id),termsAccepted:await acceptedTerms(db.query,u.id)}:null}
+ async function user(req){const raw=rawSession(req);if(!raw)return null;const rows=await db.query('SELECT u.id,u.name,u.email,u.city FROM ry_sessions s JOIN ry_users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?',hash(raw),Date.now());const u=rows[0];return u?{...u,admin:await admin.isAdmin(u.id),termsAccepted:await acceptedTerms(db.query,u.id),emailVerified:await verification.verified(u)}:null}
  async function session(res,u,q=db.query){const token=randomBytes(32).toString('hex');await q('DELETE FROM ry_sessions WHERE expires<=?',Date.now());await q('INSERT INTO ry_sessions(token,user_id,expires) VALUES(?,?,?)',hash(token),u.id,Date.now()+7*86400000);res.setHeader('Set-Cookie',sessionCookie(token,604800,secure))}
  const srv=createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
@@ -52,8 +54,8 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
   const send=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))};
   try{
    const url=new URL(req.url,'http://local'),path=url.pathname,method=req.method;
-   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.17.2'});
-   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,pushPublicKey:push.publicKey,termsVersion:TERMS_VERSION,hubPilotVersion:HUB_PILOT_VERSION,version:'0.17.2'});
+   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.17.3'});
+   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,pushPublicKey:push.publicKey,termsVersion:TERMS_VERSION,hubPilotVersion:HUB_PILOT_VERSION,emailVerificationEnabled:verification.enabled,emailVerificationRequired:verification.required,version:'0.17.3'});
    if(method==='GET'&&files[path]){const [f,type]=files[path];res.writeHead(200,{'Content-Type':type});return res.end(await readFile(new URL('./public/'+f,import.meta.url)))}
    if(method==='GET'&&path==='/api/listings')return send(await market.listings());
    if(method==='GET'&&path==='/api/businesses')return send(await business.directory());
@@ -79,9 +81,9 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
       const u={id:randomUUID(),name:clean(b.name),email,city:clean(b.city)};
       if((await db.query('SELECT id FROM ry_users WHERE email=?',email)).length)bad('El correo ya está registrado.',409);
       try{const ph=await passwordHash(password);await db.transaction(async q=>{await q('INSERT INTO ry_users(id,name,email,password,city,created_at) VALUES(?,?,?,?,?,?)',u.id,u.name,u.email,ph,u.city,Date.now());await acceptTerms(q,u.id,b);if(individual)await pilot.redeem(q,b.invite,u.id)})}catch(e){if(e.code==='23505'||String(e.message).includes('UNIQUE constraint'))bad('El correo ya está registrado.',409);throw e}
-      await session(res,u);return send({...u,termsAccepted:true},201);
+      await session(res,u);return send({...u,termsAccepted:true,emailVerified:false},201);
      }
-     const u=await db.transaction(async q=>{const u=(await q('SELECT id,name,email,password,city FROM ry_users WHERE email=?'+db.lock,email))[0];if(!u||!await checkPassword(password,u.password))bad('Correo o contraseña incorrectos.',401);delete u.password;await session(res,u,q);return u});return send({...u,admin:await admin.isAdmin(u.id),termsAccepted:await acceptedTerms(db.query,u.id)});
+     const u=await db.transaction(async q=>{const u=(await q('SELECT id,name,email,password,city FROM ry_users WHERE email=?'+db.lock,email))[0];if(!u||!await checkPassword(password,u.password))bad('Correo o contraseña incorrectos.',401);delete u.password;await session(res,u,q);return u});return send({...u,admin:await admin.isAdmin(u.id),termsAccepted:await acceptedTerms(db.query,u.id),emailVerified:await verification.verified(u)});
     }
     if(path==='/api/recover'){
      limit('recover:'+req.socket.remoteAddress,20,600000);const b=await body(req),email=emailOf(b.email),password=passOf(b.password);limit('recover-email:'+email,8,600000);
@@ -97,6 +99,7 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
    if(method==='GET'&&path==='/api/me')return send(u);
    if(!path.startsWith('/api/'))bad('Página no encontrada.',404);
    if(!u)bad('Inicia sesión para continuar.',401);
+   if(method==='GET'&&path==='/api/security/email')return send(await verification.status(u));
    if(method==='GET'&&path==='/api/security/sessions'){const sessions=await db.query('SELECT COUNT(*) AS n FROM ry_sessions WHERE user_id=? AND token<>? AND expires>?',u.id,tokenOf(req),Date.now());return send({otherSessions:Number(sessions[0].n)})}
    if(method==='GET'&&path==='/api/push')return send(await push.status(tokenOf(req)));
    const edit=path.match(/^\/api\/listings\/([a-f0-9-]+)\/edit$/);
@@ -164,6 +167,8 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
     const b=await body(req,(path==='/api/listings'||edit)?4200000:1100000);
     if(path==='/api/push/enable'){limit('push:'+u.id,10,60000);return send(await push.enable(tokenOf(req),b))}
     if(path==='/api/push/disable')return send(await push.disable(tokenOf(req)));
+    if(path==='/api/security/email/send'){limit('email-send:'+u.id,8,3600000);limit('email-send-global',80,3600000);return send(await verification.send(u,tokenOf(req)))}
+    if(path==='/api/security/email/confirm'){limit('email-confirm:'+u.id,20,900000);return send(await verification.confirm(u,tokenOf(req),b.code))}
     if(['/api/security/recovery','/api/security/password','/api/security/sessions'].includes(path)){
      limit('security:'+u.id,8,600000);const password=passOf(b.current);
      const change=path.endsWith('/password'),next=change?passOf(b.password):null;
@@ -209,9 +214,9 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
     if(path==='/api/my-business')return send(await business.save(u,b));
     const moderateBusiness=path.match(/^\/api\/admin\/business\/([a-f0-9-]+)$/);
     if(moderateBusiness)return send(await admin.moderateBusiness(u,moderateBusiness[1],b.hidden,b.reason));
-    if(edit){await requireTerms(db.query,u.id);return send(await market.edit(u,edit[1],b))}
+    if(edit){await verification.require(u);await requireTerms(db.query,u.id);return send(await market.edit(u,edit[1],b))}
     if(availability)return send(await market.block(u,availability[1],b));
-    if(path==='/api/listings'){await requireTerms(db.query,u.id);return send(await market.publish(u,b),201)}
+    if(path==='/api/listings'){await verification.require(u);await requireTerms(db.query,u.id);return send(await market.publish(u,b),201)}
     if(path==='/api/admin/claim'){limit('admin-claim:'+u.id,5,600000);limit('admin-claim-global',20,600000);return send(await admin.claim(u,b.code))}
     const moderate=path.match(/^\/api\/admin\/listings\/([a-f0-9-]+)$/);
     if(moderate)return send(await admin.moderate(u,moderate[1],b.hidden,b.reason));
@@ -225,7 +230,7 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
     if(messages)return notify(await market.sendMessage(u,messages[1],b.text),201);
     const route=path.match(/^\/api\/(listings|orders)\/([a-f0-9-]+)\/(request|toggle|action)$/);
     if(route){const [,type,id,cmd]=route;
-     if(type==='listings'&&cmd==='toggle')return send(await market.toggle(u,id,b.active));
+     if(type==='listings'&&cmd==='toggle'){if(b.active===true)await verification.require(u);return send(await market.toggle(u,id,b.active))}
      if(type==='listings'&&cmd==='request'){await requireTerms(db.query,u.id);return notify(await market.request(u,id,b),201)}
      if(type==='orders'&&cmd==='action'){if(b.action==='accept')await requireTerms(db.query,u.id);if(b.action==='pickup')limit('pickup:'+u.id+':'+id,8,300000);return notify(await market.action(u,id,b.action,b.code))}
     }
