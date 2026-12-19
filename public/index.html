@@ -41,6 +41,17 @@
 </header>
 <main id="main" tabindex="-1" aria-live="polite"><section class="loading">Cargando RindeYa…</section></main>
 <footer class="legal-footer"><a href="/terms.html" target="_blank" rel="noopener">Términos y condiciones</a> · RindeYa Bolivia</footer>
-<dialog id="dialog" aria-labelledby="ry-dialog-title"><div id="dialog-content"></div></dialog><div id="toast" role="status" hidden></div>
+<dialog id="dialog" aria-labelledby="ry-dialog-title"><div id="dialog-content"></div></dialog>
+<dialog id="confirm-dialog" class="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+  <span id="confirm-symbol" class="confirm-symbol" aria-hidden="true">✓</span>
+  <h2 id="confirm-title">Confirmar acción</h2>
+  <p id="confirm-context" class="confirm-context" hidden></p>
+  <p id="confirm-message" class="confirm-message"></p>
+  <div class="confirm-actions">
+    <button type="button" id="confirm-back" class="btn quiet" autofocus>Volver</button>
+    <button type="button" id="confirm-commit" class="btn">Confirmar</button>
+  </div>
+</dialog>
+<div id="toast" role="status" hidden></div>
 </body>
 </html>

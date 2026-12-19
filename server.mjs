@@ -76,8 +76,8 @@ export async function makeServer({db,secure=process.env.NODE_ENV==='production',
   const send=(data,status=200)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))};
   try{
    const url=new URL(req.url,'http://local'),path=url.pathname,method=req.method;
-   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.17.5'});
-   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,betaRequestsEnabled:betaRequests.enabled&&!!invite,pushPublicKey:push.publicKey,termsVersion:TERMS_VERSION,hubPilotVersion:HUB_PILOT_VERSION,emailVerificationEnabled:verification.enabled,emailVerificationRequired:verification.required,version:'0.17.5'});
+   if(method==='GET'&&path==='/healthz')return send({ok:true,app:'RindeYa',version:'0.17.6'});
+   if(method==='GET'&&path==='/api/config')return send({inviteRequired:!!invite,betaRequestsEnabled:betaRequests.enabled&&!!invite,pushPublicKey:push.publicKey,termsVersion:TERMS_VERSION,hubPilotVersion:HUB_PILOT_VERSION,emailVerificationEnabled:verification.enabled,emailVerificationRequired:verification.required,version:'0.17.6'});
    if(method==='GET'&&files[path]){const [f,type]=files[path];res.writeHead(200,{'Content-Type':type});return res.end(await readFile(new URL('./public/'+f,import.meta.url)))}
    if(method==='GET'&&path==='/api/listings')return send(await market.listings());
    if(method==='GET'&&path==='/api/businesses')return send(await business.directory());

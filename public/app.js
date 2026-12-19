@@ -1,5 +1,5 @@
 const $=s=>document.querySelector(s);
-const main=$('#main'),dialog=$('#dialog'),content=$('#dialog-content');
+const main=$('#main'),dialog=$('#dialog'),content=$('#dialog-content'),confirmation=$('#confirm-dialog');
 const state={user:null,page:'home',filter:'all',q:'',city:'all',tab:'buy',listings:[],storefrontListings:[],directory:[],statsDays:30,mine:[],orders:[],notifications:[],config:{inviteRequired:true},returnTo:null,pendingRequest:null,chatId:null,near:null,radius:0,publishLocation:null,editing:null,availability:null,adminData:null,adminTab:'center',preferences:{favorites:[],follows:[]},savedTab:'favorites',savedData:null,chatSeen:null,chatLatest:null};
 const escapeHtml=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon=name=>'<svg class="ui-icon" aria-hidden="true" focusable="false"><use href="/ui-icons.svg#'+name+'"/></svg>';
@@ -24,9 +24,49 @@ const mascot=(pose)=>'<img class="mascot-art" src="/mascot-'+pose+'.webp" alt=""
 let toastId;function toast(msg,pose){const t=$('#toast');t.classList.toggle('mascot-toast',!!pose);if(pose)t.innerHTML=mascot(pose)+'<span>'+h(msg)+'</span>';else t.textContent=msg;t.hidden=false;clearTimeout(toastId);toastId=setTimeout(()=>t.hidden=true,4500)}
 function busy(form,on){for(const b of form.querySelectorAll('button[type=submit],button:not([type])'))b.disabled=on}
 const button=(label,action,cls='btn',extra='')=>'<button class="'+cls+'" data-action="'+action+'" '+extra+'>'+h(label)+'</button>';
-function openDialog(title,body){state.chatId=null;content.innerHTML='<div class="flex between"><h2 id="ry-dialog-title">'+h(title)+'</h2><button class="close" data-action="close" aria-label="Cerrar">'+icon('close')+'</button></div>'+body;if(!dialog.open)dialog.showModal();document.documentElement.classList.add('dialog-open');dialog.scrollTop=0}
-function closeDialog(){state.chatId=null;if(dialog.open)dialog.close();document.documentElement.classList.remove('dialog-open');content.innerHTML=''}
-dialog.addEventListener('close',()=>{if(!dialog.open){state.chatId=null;document.documentElement.classList.remove('dialog-open')}});
+function syncDialogLock(){document.documentElement.classList.toggle('dialog-open',dialog.open||confirmation.open)}
+function openDialog(title,body){state.chatId=null;content.innerHTML='<div class="flex between"><h2 id="ry-dialog-title">'+h(title)+'</h2><button class="close" data-action="close" aria-label="Cerrar">'+icon('close')+'</button></div>'+body;if(!dialog.open)dialog.showModal();syncDialogLock();dialog.scrollTop=0}
+function closeDialog(){state.chatId=null;if(confirmation.open)confirmation.close('no');if(dialog.open)dialog.close();syncDialogLock();content.innerHTML=''}
+dialog.addEventListener('close',()=>{if(!dialog.open){state.chatId=null;syncDialogLock()}});
+// Separate modal: preserves the original screen, form values, scroll position and dialog.
+let pendingConfirmation=null,orderRefreshPending=false;
+function requestConfirmation({title,message,label='Confirmar',context='',caution=false},trigger){
+ if(pendingConfirmation||confirmation.open)return Promise.resolve(false);
+ const uid=state.user?.id,origin=trigger||document.activeElement;
+ $('#confirm-title').textContent=title;$('#confirm-message').textContent=message;
+ const detail=$('#confirm-context');detail.textContent=context;detail.hidden=!context;
+ $('#confirm-symbol').textContent=caution?'!':'✓';confirmation.classList.toggle('caution',caution);
+ $('#confirm-commit').textContent=label;
+ confirmation.returnValue='no';
+ return new Promise(resolve=>{
+  pendingConfirmation={resolve,uid,origin};
+  try{confirmation.showModal();syncDialogLock();confirmation.scrollTop=0;$('#confirm-back').focus({preventScroll:true})}
+  catch{pendingConfirmation=null;syncDialogLock();resolve(false);toast('No se pudo abrir la confirmación. Intenta nuevamente.')}
+ });
+}
+$('#confirm-back').addEventListener('click',()=>{if(confirmation.open)confirmation.close('no')});
+$('#confirm-commit').addEventListener('click',()=>{if(confirmation.open&&pendingConfirmation)confirmation.close('yes')});
+confirmation.addEventListener('cancel',e=>{e.preventDefault();if(confirmation.open)confirmation.close('no')});
+confirmation.addEventListener('close',()=>{
+ const pending=pendingConfirmation;pendingConfirmation=null;syncDialogLock();
+ if(!pending)return;
+ const validOrigin=!pending.origin||pending.origin.isConnected;
+ const approved=confirmation.returnValue==='yes'&&pending.uid===state.user?.id&&validOrigin;
+ if(validOrigin)pending.origin?.focus?.({preventScroll:true});
+ pending.resolve(approved);
+ if(!approved&&orderRefreshPending&&!dialog.open&&state.page==='orders'&&state.user){orderRefreshPending=false;orders()}
+});
+function orderConfirmation(cmd,id,trigger){
+ const order=state.orders.find(o=>o.id===id);
+ const specs={
+  complete:{title:'Confirmar devolución',message:'Confirma solo si ya recibiste y revisaste el producto. El alquiler quedará finalizado.',label:'Confirmar devolución'},
+  cancel:{title:'Cancelar pedido',message:'Si hubo transferencia o garantía, cancelar NO devuelve el dinero. Coordina la devolución y conserva los comprobantes.',label:'Cancelar pedido',caution:true},
+  decline:{title:'Rechazar solicitud',message:'La solicitud quedará rechazada y el cliente recibirá el cambio de estado.',label:'Rechazar solicitud',caution:true},
+  accept:{title:'Aceptar solicitud',message:'Confirma que puedes cumplir con el pedido en las condiciones acordadas. El cliente podrá coordinar la entrega contigo.',label:'Aceptar solicitud'},
+  return:{title:'Solicitar devolución',message:'Confirma que quieres iniciar la devolución. El propietario deberá revisar y recibir el producto para finalizar el alquiler.',label:'Solicitar devolución'}
+ };
+ return specs[cmd]?requestConfirmation({...specs[cmd],context:order?.title||''},trigger):Promise.resolve(true);
+}
 dialog.addEventListener('scroll',()=>{if(state.chatId&&state.chatLatest)markChatRead(state.chatId,state.chatLatest)});
 dialog.addEventListener('cancel',()=>{state.pendingRequest=null;state.returnTo=null;afterEmail=null});
 function updateHeader(){$('#notification-button').hidden=!state.user;$('#account-label').textContent=state.user?state.user.name.split(' ')[0]:'Ingresar';$('#account-button').setAttribute('aria-label',state.user?'Mi cuenta: '+state.user.name:'Ingresar');$('#city-label').textContent=state.user?state.user.city:'Bolivia';for(const b of document.querySelectorAll('.bottom-nav [data-page]')){const active=b.dataset.page===state.page;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')};updateBadge()}
@@ -419,6 +459,7 @@ function orderCard(o){
  return '<article class="panel order order-simple" data-order-id="'+h(o.id)+'"><div class="flex between"><span class="tag '+cls+'">'+h(currentStatus)+'</span><span class="meta">'+h(types[o.kind].singular)+'</span></div><div class="order-title"><div><h3>'+h(o.title)+'</h3><p class="meta">'+(sell?'Cliente: '+h(o.buyer):'Vendedor: '+h(o.seller))+' · '+h(o.city)+'</p></div><div class="order-value"><strong class="sum">'+bs(o.total)+'</strong><small>Importe acordado</small></div></div><p class="meta">'+(o.kind==='rental'?'Del '+h(o.start_date)+' al '+h(o.end_date):o.qty+' unidad(es)')+(o.deposit?' · Garantía separada: '+bs(o.deposit):'')+'</p>'+orderProgress(o)+(o.payment_status?'<p class="order-pay-status"><strong>Pago QR:</strong> '+h(paymentLabels[o.payment_status]||'')+' <span class="meta">· Registro manual</span></p>':'')+'<div class="order-next"><strong>'+(['completed','cancelled','declined'].includes(status)?'Estado':'Siguiente paso')+'</strong><span>'+h(orderNext(o,sell))+'</span></div>'+(o.pickup?'<div class="notice"><strong>Retiro:</strong> '+h(o.pickup)+'</div>':'')+(o.code?'<div class="order-delivery-code"><small>Muestra el código solo cuando recibas y revises el producto.</small><div class="code">'+h(o.code)+'</div></div>':'')+'<div class="order-actions">'+mainActions.join('')+'</div>'+(more.length?'<details class="order-more"><summary>Más opciones'+(o.dispute_status?' · Reclamo '+h(disputeLabels[o.dispute_status]||''):'')+'</summary><div class="order-actions">'+more.join('')+'</div></details>':'')+'</article>';
 }
 function orders(){
+ orderRefreshPending=false;
  const list=state.orders.filter(o=>state.tab==='sell'?o.owner_id===state.user.id:o.buyer_id===state.user.id),closed=new Set(['completed','cancelled','declined']),active=list.filter(o=>!closed.has(o.status)),history=list.filter(o=>closed.has(o.status)),pending=state.orders.filter(o=>o.owner_id===state.user.id&&['pending','return_requested'].includes(o.status)).length;
  active.sort((a,b)=>Number(state.tab==='sell'&&['pending','return_requested'].includes(b.status))-Number(state.tab==='sell'&&['pending','return_requested'].includes(a.status)));
  main.innerHTML='<div class="flex between"><h1 class="section-title">Pedidos</h1>'+button('Actualizar','refresh','btn quiet sm')+'</div><div class="tabs order-role-tabs"><button data-action="tab" data-tab="buy" class="'+(state.tab==='buy'?'active':'')+'">Mis compras y alquileres</button><button data-action="tab" data-tab="sell" class="'+(state.tab==='sell'?'active':'')+'">Solicitudes recibidas'+(pending?' ('+pending+')':'')+'</button></div>'+(list.length?'<div class="section-head"><h2>En curso</h2><span class="meta">'+active.length+'</span></div>'+(active.length?active.map(orderCard).join(''):'<p class="meta">No tienes pedidos en curso.</p>')+(history.length?'<details class="order-history" '+(active.length?'':'open')+'><summary>Historial de pedidos ('+history.length+')</summary><div>'+history.map(orderCard).join('')+'</div></details>':''):empty('Todavía no hay pedidos',state.tab==='sell'?'Las solicitudes de tus publicaciones aparecerán aquí.':'Encuentra una oportunidad y envía una solicitud.',state.tab==='sell'?'publish':'explore',state.tab==='sell'?'Publicar':'Explorar'));
@@ -720,16 +761,16 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
  else if(a==='hub-start')await hubForm(b.dataset.mode);
  else if(a==='hub-login'){state.returnTo='programs';auth(false)}
  else if(a==='hub-review')hubReview(b.dataset.id);
- else if(a==='hub-withdraw'){if(!confirm('¿Retirar esta propuesta?'))return;b.disabled=true;await api('hub/'+b.dataset.id+'/withdraw',{});await go('programs');toast('Propuesta retirada')}
+ else if(a==='hub-withdraw'){if(!await requestConfirmation({title:'Retirar propuesta',message:'Esta propuesta dejará de estar disponible para su evaluación.',label:'Retirar propuesta',caution:true},b))return;b.disabled=true;await api('hub/'+b.dataset.id+'/withdraw',{});await go('programs');toast('Propuesta retirada')}
  else if(a==='category'){state.filter=b.dataset.kind;state.q='';go('explore')}
  else if(a==='open-saved'){closeDialog();go('saved')}
  else if(a==='saved-tab'){state.savedTab=b.dataset.tab;saved()}
  else if(a==='preference')await changePreference(b);
  else if(a==='promotion')await promotionDialog(b.dataset.id);
- else if(a==='promotion-cancel'){if(!confirm('¿Cancelar esta solicitud o destacado?'))return;b.disabled=true;await api('promotions/'+b.dataset.id+'/cancel',{});await promotionDialog(b.dataset.listing);toast('Destacado cancelado')}
+ else if(a==='promotion-cancel'){if(!await requestConfirmation({title:'Cancelar destacado',message:'Se cancelará la solicitud o el destacado de esta publicación.',label:'Cancelar destacado',caution:true},b))return;b.disabled=true;await api('promotions/'+b.dataset.id+'/cancel',{});await promotionDialog(b.dataset.listing);toast('Destacado cancelado')}
  else if(a==='promo-admin')promoAdminDialog(b.dataset.id);
  else if(a==='publish-kind-choice'){if(state.page==='publish'){publish(null,b.dataset.kind);window.scrollTo(0,0)}}
- else if(a==='publish-change-kind'){const f=$('#publish-form');if(f?.dataset.dirty&& !confirm('Cambiar el tipo reiniciará los datos de esta publicación. ¿Continuar?'))return;publish();window.scrollTo(0,0)}
+ else if(a==='publish-change-kind'){const f=$('#publish-form');if(f?.dataset.dirty&&!await requestConfirmation({title:'Cambiar tipo de publicación',message:'Cambiar el tipo reiniciará los datos del formulario. Si vuelves, podrás conservar lo que ya escribiste.',label:'Cambiar tipo',caution:true},b))return;publish();window.scrollTo(0,0)}
  else if(a==='publish-review-back'){closeDialog()}
  else if(a==='publish-confirm'){const f=$('#publish-form');if(!f||f.dataset.submitting==='true')return;b.disabled=true;closeDialog();f.dataset.reviewed='true';f.requestSubmit()}
  else if(a==='details')details(b.dataset.id);
@@ -748,7 +789,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
  else if(a==='plans')await planDialog();
  else if(a==='advanced-stats')await advancedDialog(Number(b.dataset.days)||30);
  else if(a==='advanced-export'){b.disabled=true;try{await exportAdvanced(Number(b.dataset.days)||30);toast('Reporte preparado')}finally{b.disabled=false}}
- else if(a==='member-cancel'){if(!confirm('¿Confirmas que quieres cancelar? Una prueba ya iniciada no podrá solicitarse de nuevo.'))return;b.disabled=true;await api('memberships/'+b.dataset.id+'/cancel',{});await planDialog();toast('Solicitud o prueba cancelada')}
+ else if(a==='member-cancel'){if(!await requestConfirmation({title:'Cancelar solicitud o prueba',message:'Una prueba ya iniciada no podrá solicitarse de nuevo.',label:'Confirmar cancelación',caution:true},b))return;b.disabled=true;await api('memberships/'+b.dataset.id+'/cancel',{});await planDialog();toast('Solicitud o prueba cancelada')}
  else if(a==='member-admin')memberAdminDialog(b.dataset.id);
  else if(a==='storefront')await storefront(b.dataset.id);
  else if(a==='copy-business'){const url=location.origin+'/?business='+b.dataset.id;try{await navigator.clipboard.writeText(url);toast('Enlace de la vitrina copiado')}catch{openDialog('Enlace de la vitrina','<p class="lead">Copia y comparte este enlace.</p><input readonly value="'+h(url)+'">')}}
@@ -756,9 +797,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
  else if(a==='moderate-business')moderate(b.dataset.id,b.dataset.hidden==='true',true);
 
  else if(a==='dispute')await disputeDialog(b.dataset.id);
- else if(a==='dispute-withdraw'){if(!confirm('¿Retirar el reclamo? No podrás abrir otro para el mismo pedido.'))return;b.disabled=true;await api('orders/'+b.dataset.id+'/dispute',{action:'withdraw'});await disputeDialog(b.dataset.id);toast('Reclamo retirado')}
+ else if(a==='dispute-withdraw'){if(!await requestConfirmation({title:'Retirar reclamo',message:'No podrás abrir otro reclamo para este mismo pedido.',label:'Retirar reclamo',caution:true},b))return;b.disabled=true;await api('orders/'+b.dataset.id+'/dispute',{action:'withdraw'});await disputeDialog(b.dataset.id);toast('Reclamo retirado')}
  else if(a==='guarantee')await guaranteeDialog(b.dataset.id);
- else if(a==='guarantee-ack'){if(!confirm('¿Confirmas que el importe completo fue entregado o recibido realmente? Esta declaración queda registrada.'))return;b.disabled=true;await api('orders/'+b.dataset.id+'/guarantee',{stage:b.dataset.stage});await guaranteeDialog(b.dataset.id);toast('Confirmación registrada')}
+ else if(a==='guarantee-ack'){if(!await requestConfirmation({title:'Confirmar garantía',message:'Confirma solo si el importe completo fue entregado o recibido realmente. Tu declaración quedará registrada.',label:'Registrar confirmación',caution:true},b))return;b.disabled=true;await api('orders/'+b.dataset.id+'/guarantee',{stage:b.dataset.stage});await guaranteeDialog(b.dataset.id);toast('Confirmación registrada')}
  else if(a==='profile-review')await profileReviewDialog();
  else if(a==='profile-decision')profileDecision(b.dataset.id);
  else if(a==='security')security();
@@ -780,15 +821,15 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
  else if(a==='beta-copy'){const field=$('#beta-track-link');try{await navigator.clipboard.writeText(field.value);toast('Enlace privado copiado')}catch{field.focus();field.select();toast('Copia y guarda el enlace seleccionado.')}}
  else if(a==='beta-create-account'){pilotInviteDraft=betaTrackDraft;auth(true)}
  else if(a==='beta-admin-refresh')await betaAdminReload();
- else if(a==='beta-decision'){const approve=b.dataset.cmd==='approve';if(!confirm(approve?'¿Aprobar este acceso durante siete días?':'¿No aprobar o revocar esta invitación?'))return;b.disabled=true;await api('admin/beta-requests/'+b.dataset.id,{action:b.dataset.cmd});await betaAdminReload();toast(approve?'Solicitud aprobada. El interesado puede consultar su enlace.':'Solicitud actualizada.')}
+ else if(a==='beta-decision'){const approve=b.dataset.cmd==='approve';if(!await requestConfirmation(approve?{title:'Aprobar acceso a la beta',message:'La invitación será válida durante siete días y para un solo registro con el correo solicitado.',label:'Aprobar acceso'}:{title:'No aprobar o revocar acceso',message:'El código de esta solicitud dejará de permitir el registro.',label:'Confirmar decisión',caution:true},b))return;b.disabled=true;await api('admin/beta-requests/'+b.dataset.id,{action:b.dataset.cmd});await betaAdminReload();toast(approve?'Solicitud aprobada. El interesado puede consultar su enlace.':'Solicitud actualizada.')}
  else if(a==='pilot-create')pilotCreate();
  else if(a==='pilot-copy'){const field=$('#pilot-invite-link');try{await navigator.clipboard.writeText(field.value);toast('Enlace copiado')}catch{field.focus();field.select();toast('Copia el enlace seleccionado.')}}
- else if(a==='pilot-revoke'){if(!confirm('¿Revocar esta invitación sin usar?'))return;b.disabled=true;await api('admin/pilot/invites/'+b.dataset.id+'/revoke',{});await pilotReload();toast('Invitación revocada')}
+ else if(a==='pilot-revoke'){if(!await requestConfirmation({title:'Revocar invitación',message:'Esta invitación sin usar dejará de permitir el registro.',label:'Revocar invitación',caution:true},b))return;b.disabled=true;await api('admin/pilot/invites/'+b.dataset.id+'/revoke',{});await pilotReload();toast('Invitación revocada')}
  else if(a==='pilot-followup')pilotFollowup(b.dataset.id);
- else if(a==='pilot-withdraw'){if(!confirm('¿Retirarte del piloto? Tu cuenta, publicaciones y pedidos no cambian.'))return;b.disabled=true;await api('my-pilot/withdraw',{});await pilotMine();toast('Participación retirada')}
+ else if(a==='pilot-withdraw'){if(!await requestConfirmation({title:'Salir de la prueba piloto',message:'Tu cuenta, publicaciones y pedidos no cambian.',label:'Salir del piloto',caution:true},b))return;b.disabled=true;await api('my-pilot/withdraw',{});await pilotMine();toast('Participación retirada')}
  else if(a==='admin-tab'){state.adminTab=b.dataset.tab;if(state.adminTab==='pilot'){admin();await pilotReload()}else if(state.adminTab==='beta-requests'){admin();if(state.config.betaRequestsEnabled)await betaAdminReload()}else if(state.adminTab==='warehouse'){admin();await warehouseReload()}else if(state.adminTab==='finance'){admin();await financeReload()}else if(state.adminTab==='documents'){admin();await operationsReload()}else if(['center','launch'].includes(state.adminTab)){admin();await launchReload()}else admin()}
  else if(a==='moderate')moderate(b.dataset.id,b.dataset.hidden==='true');
- else if(a==='resolve-report'){if(!confirm('¿Cerrar este reporte?'))return;b.disabled=true;await api('admin/reports/'+b.dataset.id,{status:b.dataset.status});toast('Reporte actualizado');go('admin')}
+ else if(a==='resolve-report'){if(!await requestConfirmation({title:'Cerrar reporte',message:'Se registrará la decisión de administración sobre este reporte.',label:'Cerrar reporte',caution:true},b))return;b.disabled=true;await api('admin/reports/'+b.dataset.id,{status:b.dataset.status});toast('Reporte actualizado');go('admin')}
  else if(a==='publish'||a==='explore'||a==='refresh')go(a==='refresh'?state.page:a);
  else if(a==='tab'){state.tab=b.dataset.tab;go('orders')}
  else if(a==='received'){state.tab='sell';go('orders')}
@@ -798,8 +839,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
  else if(a==='notification-order'){state.orders=await api('orders');const order=state.orders.find(o=>o.id===b.dataset.id);if(!order){toast('Solicitud no disponible en el historial reciente.');return}state.tab=order.owner_id===state.user.id?'sell':'buy';closeDialog();await go('orders');const target=[...document.querySelectorAll('[data-order-id]')].find(n=>n.dataset.orderId===order.id);if(target){const history=target.closest('.order-history');if(history)history.open=true;target.scrollIntoView({block:'center'})}if(b.dataset.chat==='true')await chat(order.id)}
  else if(a==='toggle'){const id=b.dataset.id,active=b.dataset.active==='true';const toggle=async()=>{await api('listings/'+id+'/toggle',{active});toast('Publicación actualizada');go('earn')};if(active&&!needEmail(()=>go('earn')))return;b.disabled=true;await toggle()}
  else if(a==='order-action'){const cmd=b.dataset.cmd,id=b.dataset.id;if(cmd==='accept'&&!needTerms(()=>go('orders')))return;if(cmd==='pickup'){openDialog('Validar entrega','<p class="lead">Verifica el abono en tu banco o el pago acordado, y pide el código solo al entregar el producto.</p><form id="pickup-form" class="form" data-id="'+h(id)+'"><label>Código de seis dígitos<input name="code" inputmode="numeric" pattern="[0-9]{6}" required></label><div class="form-error" role="alert"></div><button class="btn full" type="submit">Confirmar entrega</button></form>');return}
-  if(['cancel','decline','complete'].includes(cmd)&&!confirm(cmd==='complete'?'¿Confirmas que recibiste el producto de vuelta?':cmd==='cancel'?'¿Cancelar el pedido? Si hubo transferencia o garantía, la cancelación NO devuelve dinero. Coordina la devolución y conserva comprobantes.':'¿Confirmas esta acción?'))return;
-  b.disabled=true;await api('orders/'+id+'/action',{action:cmd});toast(cmd==='complete'?'Devolución confirmada':'Solicitud actualizada',cmd==='complete'?'success':undefined);go('orders');
+  if(!await orderConfirmation(cmd,id,b))return;
+  b.disabled=true;await api('orders/'+id+'/action',{action:cmd});toast(({complete:'Devolución confirmada. Alquiler finalizado.',accept:'Solicitud aceptada',return:'Devolución solicitada',decline:'Solicitud rechazada',cancel:'Pedido cancelado'})[cmd]||'Solicitud actualizada',cmd==='complete'?'success':undefined);go('orders');
  }
  }catch(err){b.disabled=false;toast(err.message)}});
 document.addEventListener('change',e=>{if(e.target.id==='pilot-filter'){state.pilotFilter=e.target.value;admin()}});
@@ -858,7 +899,9 @@ async function pollActivity(){if(!state.user||document.hidden)return;if(polling)
  const [os,ns]=await Promise.all([api('orders'),api('notifications')]);if(state.user?.id!==id||v!==version)return;
  const changed=JSON.stringify(state.orders)!==JSON.stringify(os),previous=new Set(state.notifications.map(n=>n.id));
  const fresh=ns.filter(n=>!n.read_at&&!previous.has(n.id)&&!(n.kind==='message'&&n.order_id===state.chatId));
- state.orders=os;state.notifications=ns;updateBadge();lastActivity=Date.now();if(changed&&!dialog.open&&state.page==='orders')orders();
+ state.orders=os;state.notifications=ns;updateBadge();lastActivity=Date.now();
+ if(changed&&state.page==='orders'&&confirmation.open)orderRefreshPending=true;
+ if((changed||orderRefreshPending)&&!dialog.open&&!confirmation.open&&!pendingConfirmation&&state.page==='orders'){orderRefreshPending=false;orders()}
  if(fresh.length)toast(fresh.length===1?(fresh[0].kind==='message'?'Tienes un mensaje nuevo.':'Tienes una nueva notificación.'):'Tienes '+fresh.length+' nuevas notificaciones.');
  }catch{}finally{polling=false;if(pollAgain){pollAgain=false;pollActivity()}}}
 function stopLiveActivity(){liveSource?.close();liveSource=null;liveConnected=false;liveUser=null}
