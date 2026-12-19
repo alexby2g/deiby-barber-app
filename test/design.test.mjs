@@ -19,5 +19,5 @@ test('identidad visual: recursos locales, tipos MIME, iconos y tema', async t=>{
  for(const size of [192,512]){const b=Buffer.from(await (await get('/icon-'+size+'.png','image/png')).arrayBuffer());assert.equal(b.readUInt32BE(16),size);assert.equal(b.readUInt32BE(20),size)}
  const html=await(await get('/','text/html')).text();assert.match(html,/logo\.svg/);assert.match(html,/theme-toggle/);assert.match(html,/viewport-fit=cover/);assert.match(html,/aria-labelledby="ry-dialog-title"/);
  const manifest=await(await get('/manifest.webmanifest','application/manifest+json')).json();assert.equal(manifest.name,'RindeYa');assert.ok(manifest.icons.length>=2);
- const health=await(await get('/healthz','application/json')).json();assert.equal(health.version,'0.17.4');
+ const health=await(await get('/healthz','application/json')).json();assert.equal(health.version,'0.17.5');
 });

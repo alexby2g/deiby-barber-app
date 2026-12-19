@@ -99,18 +99,41 @@ export function marketplace(db){
    const messages=await q('SELECT m.id,m.sender_id,m.body,m.created_at,u.name AS sender FROM ry_messages m JOIN ry_users u ON u.id=m.sender_id WHERE m.order_id=? ORDER BY m.created_at DESC,m.id DESC LIMIT 100',id);
    return messages.reverse();
   },
+  // The live view returns the latest history only when its cursor changes.
+  async conversation(user,id,known){
+   const o=await participant(q,id,user),other=o.owner_id===user.id?o.buyer_id:o.owner_id;
+   const [last,receipt]=await Promise.all([
+    row(q,'SELECT id FROM ry_messages WHERE order_id=? ORDER BY created_at DESC,id DESC LIMIT 1',id),
+    row(q,'SELECT through_at,through_id FROM ry_chat_reads WHERE order_id=? AND user_id=?',id,other)
+   ]);
+   const messages=known!==undefined&&known===(last?.id||'')?null:await this.messages(user,id);
+   return {messages,latest:messages===null?(last?.id||null):(messages.at(-1)?.id||null),
+    receipt:receipt?{at:Number(receipt.through_at),id:receipt.through_id}:null,
+    open:['pending','accepted','picked_up','return_requested'].includes(o.status)};
+  },
   async readChat(user,id,message){return db.transaction(async q=>{
-   await participant(q,id,user);
+   const o=await participant(q,id,user);
+   // Serialize with message creation and order transitions.
+   await row(q,'SELECT id FROM ry_orders WHERE id=?'+db.lock,id);
    if(typeof message!=='string'||message.length>80)err('Mensaje inválido.');
    const m=await row(q,'SELECT id,created_at FROM ry_messages WHERE id=? AND order_id=?',message,id);if(!m)err('Mensaje no encontrado.',404);
+   const earlier=await row(q,'SELECT through_at,through_id FROM ry_chat_reads WHERE order_id=? AND user_id=?',id,user.id);
+   const changed=!earlier||Number(earlier.through_at)<Number(m.created_at)||(Number(earlier.through_at)===Number(m.created_at)&&earlier.through_id<m.id);
    await q('INSERT INTO ry_chat_reads(order_id,user_id,through_at,through_id) VALUES(?,?,?,?) ON CONFLICT(order_id,user_id) DO UPDATE SET through_at=excluded.through_at,through_id=excluded.through_id WHERE ry_chat_reads.through_at<excluded.through_at OR (ry_chat_reads.through_at=excluded.through_at AND ry_chat_reads.through_id<excluded.through_id)',id,user.id,m.created_at,m.id);
-   return {ok:true};
+   const latest=await row(q,'SELECT id,created_at FROM ry_messages WHERE order_id=? ORDER BY created_at DESC,id DESC LIMIT 1',id);
+   const through=changed?m:{id:earlier.through_id,created_at:earlier.through_at};
+   const allRead=!!latest&&(Number(through.created_at)>Number(latest.created_at)||(Number(through.created_at)===Number(latest.created_at)&&through.id>=latest.id));
+   if(allRead)await q("UPDATE ry_notifications SET read_at=? WHERE recipient_id=? AND order_id=? AND kind='message' AND read_at IS NULL",Date.now(),user.id,id);
+   return {ok:true,allRead,recipient:changed?(o.owner_id===user.id?o.buyer_id:o.owner_id):null};
   })},
   async sendMessage(user,id,text){return db.transaction(async q=>{
+   // The order lock provides a strict message order, even for same-millisecond sends.
+   await row(q,'SELECT id FROM ry_orders WHERE id=?'+db.lock,id);
    const o=await participant(q,id,user);
    if(!['pending','accepted','picked_up','return_requested'].includes(o.status))err('La conversación está cerrada.',409);
-   const body=clean(text,1000),msg=randomUUID();
-   await q('INSERT INTO ry_messages(id,order_id,sender_id,body,created_at) VALUES(?,?,?,?,?)',msg,id,user.id,body,Date.now());
+   const body=clean(text,1000),msg=randomUUID(),last=await row(q,'SELECT created_at FROM ry_messages WHERE order_id=? ORDER BY created_at DESC LIMIT 1',id);
+   const created=Math.max(Date.now(),Number(last?.created_at||0)+1);
+   await q('INSERT INTO ry_messages(id,order_id,sender_id,body,created_at) VALUES(?,?,?,?,?)',msg,id,user.id,body,created);
    await notify(q,o.owner_id===user.id?o.buyer_id:o.owner_id,id,'message','Nuevo mensaje sobre '+o.title);
    return {id:msg,recipient:o.owner_id===user.id?o.buyer_id:o.owner_id};
   })},
