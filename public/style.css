@@ -542,3 +542,12 @@ dialog .close .ui-icon{width:20px;height:20px}
  .hub-card.hub-solidarity{grid-template-columns:64px minmax(0,1fr)}
  .hub-solidarity .mascot-art{width:64px;height:80px}
 }
+
+/* RindeYa: accessible selection controls and publication previews */
+.form label.check{display:flex;flex-direction:row;align-items:flex-start;gap:12px;min-height:44px;padding:8px 0;cursor:pointer;line-height:1.5}
+input[type="checkbox"],input[type="radio"]{appearance:auto;-webkit-appearance:auto;box-sizing:border-box;width:28px!important;height:28px!important;min-width:28px;min-height:28px!important;flex:0 0 28px;padding:0!important;margin:0 4px 0 0;accent-color:var(--green);cursor:pointer}
+.form label.check[hidden]{display:none}
+#photo-preview .publish-photo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:10px;margin:10px 0}
+#photo-preview .publish-photo-grid img{width:100%;height:110px;object-fit:cover;border-radius:10px}
+#photo-preview .publish-photo-grid button{min-height:44px;width:100%}
+.form-error:not(:empty){padding:10px;overflow-wrap:anywhere}
